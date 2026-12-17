@@ -14,6 +14,7 @@ version number is not a compatibility promise until 1.0.
 
 ### Changed
 
+- The fancy-conformance pin moved from 0.62.0 to 0.64.0 (dev-only, no runtime change).
 - CI: re-pin org third-party allowlist to 2614224
 - Conformance fixtures 0.62.0: the `template/*` rows are now pinned at fancy-conformance 0.62.0 (was 0.55.0) in all three legs: the npm and Composer dev pins, `PINNED_SUITE_VERSION` in each suite, and both CI checkout refs. Three-leg parity stays 251/251. Test-only; no runtime change, nothing to do.
 
