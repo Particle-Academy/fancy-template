@@ -19,9 +19,17 @@ FIXTURES = Path(os.environ.get("FANCY_TEMPLATE_SCREENS_ROOT", REPO.parent / "fan
 ROWS = cases("template/screens", root=FIXTURES)
 
 
+def _kind_layout(value: Any) -> Any:
+    if isinstance(value, list):
+        return ["list", [_kind_layout(member) for member in value]]
+    if isinstance(value, dict):
+        return ["object", [[key, _kind_layout(member)] for key, member in value.items()]]
+    return ["scalar"]
+
+
 def test_screens_inventory_is_exact_and_has_no_skips() -> None:
     inventory = json.loads((REPO / "tests/fixtures/screens-inventory.json").read_text())
-    assert len(inventory) == 143
+    assert len(inventory) == 223
     assert [row["id"] for row in ROWS] == inventory
     assert not any(row.get("skip") for row in ROWS)
 
@@ -30,6 +38,7 @@ def test_screens_inventory_is_exact_and_has_no_skips() -> None:
 def test_screens_row(row: dict[str, Any]) -> None:
     actual = run_template_case(row)
     assert equals(actual, row["expected"]), actual
+    assert _kind_layout(actual) == _kind_layout(row["expected"])
 
 
 def test_screen_permissions_are_not_cached_between_calls() -> None:

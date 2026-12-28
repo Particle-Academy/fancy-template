@@ -59,7 +59,13 @@ from fancy_template import inspect, validate_data, render
 ### Repeating things: `$each`, the `$value` splice, `$spread`
 
 For `fancy-screens`, pass an app-owned `screenFields` map in options to every
-call; never store it in the envelope. Without a matching component and exact
+call. It uses **Screens map order** (SPEC.md 9.1) and preserves `{}` versus `[]`.
+Objects with exactly the non-empty keys `0` through `n-1` cannot be written:
+rename those keys or supply a list. PHP callers should use `stdClass` or
+`json_decode($json)` where object identity matters; an existing PHP list stays
+a list. Existing writers retain their current JSON conversion.
+
+Never store the map in the envelope. Without a matching component and exact
 field path, tokens are refused. Each nested schema node starts its own scope.
 Use `text` or `markdown` for text, `value` for numeric/boolean/string chart data;
 never `value` for schema children. Numeric strings stay strings, numeric zero

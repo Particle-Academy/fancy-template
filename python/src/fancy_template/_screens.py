@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, NoReturn
 
 from ._errors import TemplateError
-from ._json import pointer
+from ._json import plain, pointer
 
 ScreenRules = dict[str, list[dict[str, Any]]]
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
@@ -33,6 +33,60 @@ _UNSAFE = frozenset(
 )
 
 
+def screen_order(value: Any, deep: bool = True) -> Any:
+    """Screens map order and JSON kinds; other writers never call this helper."""
+
+    def shell(item: Any) -> Any:
+        if isinstance(item, list):
+            return []
+        if isinstance(item, dict):
+            return {}
+        return item
+
+    result = shell(value)
+    pending = [(value, result)]
+    while pending:
+        source, target = pending.pop()
+        if isinstance(source, dict):
+            indexes = [
+                key
+                for key in source
+                if isinstance(key, str)
+                and 1 <= len(key) <= 10
+                and key.isascii()
+                and key.isdecimal()
+                and str(int(key)) == key
+                and int(key) < 4294967295
+            ]
+            indexes.sort(key=int)
+            numeric = set(indexes)
+            entries = [(key, source[key]) for key in [*indexes, *(key for key in source if key not in numeric)]]
+        elif isinstance(source, list):
+            entries = list(enumerate(source))
+        else:
+            continue
+        for key, member in entries:
+            next_value = shell(member) if deep else member
+            if isinstance(target, list):
+                target.append(next_value)
+            else:
+                target[key] = next_value
+            if deep and isinstance(member, (dict, list)):
+                pending.append((member, next_value))
+    return result
+
+
+def screen_template(template: Any) -> tuple[bool, Any]:
+    ok, value = plain(template)
+    if ok and isinstance(value, dict) and value.get("writer") == "fancy-screens":
+        value = screen_order(value)
+    return ok, value
+
+
+def ambiguous_screen_object(value: Any) -> bool:
+    return isinstance(value, dict) and bool(value) and list(value) == [str(index) for index in range(len(value))]
+
+
 def _unsafe_key(key: str) -> bool:
     return key.translate(_ASCII_LOWER) in _UNSAFE or (len(key) > 2 and key.startswith("on") and "A" <= key[2] <= "Z")
 
@@ -47,15 +101,16 @@ def screen_rules(template: Any, options: dict[str, Any] | None) -> ScreenRules |
         return None
     if options is None or "screenFields" not in options:
         return {}
-    given = options["screenFields"]
+    given = screen_order(options["screenFields"], False)
     if isinstance(given, list) and not given:
         return {}
     if not isinstance(given, dict):
         _invalid("/screenFields")
     result: ScreenRules = {}
-    for component, raw in given.items():
+    for component in given:
         if not isinstance(component, str) or not component or all("0" <= ch <= "9" for ch in component):
             _invalid("/screenFields")
+    for component, raw in given.items():
         at = pointer("/screenFields", component)
         rules = [] if isinstance(raw, dict) and not raw else raw
         if not isinstance(rules, list):
@@ -65,6 +120,7 @@ def screen_rules(template: Any, options: dict[str, Any] | None) -> ScreenRules |
             base = pointer(at, index)
             if not isinstance(rule, dict):
                 _invalid(base)
+            rule = screen_order(rule, False)
             path = rule.get("path")
             if not isinstance(path, str) or not path:
                 _invalid(pointer(base, "path"))

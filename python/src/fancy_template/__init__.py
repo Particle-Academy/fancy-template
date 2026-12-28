@@ -35,7 +35,7 @@ from ._limits import DEFAULT_LIMITS, Limits, limits_from
 from ._profile import Profile
 from ._renderer import Renderer
 from ._scanner import tokenize as _scan
-from ._screens import screen_rules
+from ._screens import screen_order, screen_rules, screen_template
 
 __all__ = [
     "DEFAULT_LIMITS",
@@ -56,7 +56,7 @@ __version__ = "0.5.0"
 def inspect(template: Any, options: dict[str, Any] | None = None) -> dict[str, Any]:
     """``{"ok": bool, "issues": [{code, path, variable?}]}`` -- at SAVE time, no data."""
     limits = limits_from(options)
-    is_plain, value = plain(template)
+    is_plain, value = screen_template(template)
     rules = screen_rules(value if is_plain else None, options)
     issues = Inspector.run(value, limits, rules) if is_plain else [{"code": "TEMPLATE_SHAPE", "path": ""}]
     return {"ok": not issues, "issues": issues}
@@ -73,7 +73,7 @@ def render(template: Any, data: Any, options: dict[str, Any] | None = None) -> d
     Raises :class:`TemplateError` with the first failure (SPEC.md section 11).
     """
     limits = limits_from(options)
-    is_plain, value = plain(template)
+    is_plain, value = screen_template(template)
     if not is_plain or not isinstance(value, dict):
         raise TemplateError("TEMPLATE_SHAPE", "")
     rules = screen_rules(value, options)
@@ -98,7 +98,7 @@ def preview(template: Any, options: dict[str, Any] | None = None) -> dict[str, A
     real data could not produce (template/resolve 0202).
     """
     data: dict[str, Any] = {}
-    is_plain, value = plain(template)
+    is_plain, value = screen_template(template)
     screen_rules(value if is_plain else None, options)
     variables = value.get("variables") if is_plain and isinstance(value, dict) else None
     if isinstance(variables, dict):
@@ -116,9 +116,11 @@ def tokenize(text: str, options: dict[str, Any] | None = None) -> list[dict[str,
 def _prepare(
     template: Any, data: Any, limits: Limits, options: dict[str, Any] | None = None
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
-    plain_template, t = plain(template)
+    plain_template, t = screen_template(template)
     screen_rules(t if plain_template else None, options)
     plain_data, d = plain(data)
+    if plain_template and isinstance(t, dict) and t.get("writer") == "fancy-screens":
+        d = screen_order(d)
     if not plain_data:
         return {}, [{"path": "", "code": "DATA_TYPE"}]
     too_deep = first_too_deep(d, limits.depth)

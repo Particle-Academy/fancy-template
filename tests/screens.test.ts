@@ -9,9 +9,15 @@ const sibling = decodeURIComponent(new URL("../../fancy-conformance", import.met
 const root = environment.FANCY_TEMPLATE_SCREENS_ROOT ?? sibling;
 const rows = loadSuiteFrom(root, "template/screens").cases as unknown as TemplateCase[];
 
+function kindLayout(value: unknown): unknown {
+  if (Array.isArray(value)) return ["list", value.map(kindLayout)];
+  if (value !== null && typeof value === "object") return ["object", Object.entries(value).map(([key, member]) => [key, kindLayout(member)])];
+  return ["scalar"];
+}
+
 describe("the shared screens contract", () => {
   it("runs exactly the authored inventory, with no missing, extra or skipped row", () => {
-    expect(inventory).toHaveLength(143);
+    expect(inventory).toHaveLength(223);
     expect(rows.map((row) => row.id)).toEqual(inventory);
     expect(rows.filter((row) => row.skip && Object.keys(row.skip).length)).toEqual([]);
   });
@@ -20,6 +26,7 @@ describe("the shared screens contract", () => {
     it(row.id, () => {
       const actual = runTemplateCase(row);
       expect(deepEquals(actual, row.expected), JSON.stringify(actual)).toBe(true);
+      expect(kindLayout(actual)).toEqual(kindLayout(row.expected));
     });
   }
 });

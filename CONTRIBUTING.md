@@ -58,6 +58,13 @@ cache this profile across calls, infer a field list from a stored envelope or
 add a dependency on fancy-screens. Fixed unsafe names are checked through all
 ancestors, independently of field authorization.
 
+The screens boundary applies **Screens map order** once to each template/data
+tree and at the options boundary. Keep it iterative, preserve empty JSON kinds
+and retain PHP object identity before associative decoding. Do not turn a
+numeric-key object into a list. Shared-row tests compare values AND a separate
+ordered kind layout; a comparator that ignores object order or collapses empty
+containers is not enough. Legacy writers use their existing conversion path.
+
 ## Invariants
 
 - **Writers never depend on this package.** It emits their plain JSON; they

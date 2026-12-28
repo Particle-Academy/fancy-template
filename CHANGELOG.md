@@ -17,6 +17,11 @@ version number is not a compatibility promise until 1.0.
   refused. Numbers above the safe integer magnitude must be strings, and
   `value` normalizes numeric zero to positive zero. Existing writers ignore
   this option. Filled markdown requires react-fancy 6.33.2 or later.
+  Screens uses JavaScript-compatible map order and preserves empty JSON kinds.
+  Objects whose keys are exactly `0` through `n-1` are refused at their write
+  location; send a real list or rename those keys. PHP callers should keep
+  object identity when decoding JSON. Existing writers keep their current
+  associative-array behavior.
 
 ### Security
 

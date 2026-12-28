@@ -1,6 +1,6 @@
 /** App-owned screen field rules and template-path policy, SPEC.md 9.1. */
 import { TemplateError } from "./errors";
-import { isObject, own, pointer, type Json } from "./json";
+import { isObject, own, plain, pointer, setOwn, type Json } from "./json";
 import type { Options } from "./limits";
 import type { FieldRule } from "./profile";
 
@@ -10,6 +10,40 @@ export interface ScreenField {
 }
 export type ScreenFields = Record<string, readonly ScreenField[]>;
 export type ScreenRules = Map<string, (FieldRule & { pattern: string[] })[]>;
+
+/** Screens map order and JSON kinds, applied only at the new writer's boundary. */
+export function screenOrder<T>(value: T): T {
+  const shell = (item: unknown): unknown => {
+    if (Array.isArray(item)) return [];
+    if (isObject(item)) return {};
+    return item;
+  };
+  const result = shell(value);
+  const pending: [unknown, unknown][] = [[value, result]];
+  while (pending.length > 0) {
+    const [source, target] = pending.pop()!;
+    if (!Array.isArray(source) && !isObject(source)) continue;
+    const entries = Object.entries(source);
+    for (const [key, member] of entries) {
+      const next = shell(member);
+      setOwn(target as Record<string, unknown>, key, next);
+      if (member !== null && typeof member === "object") pending.push([member, next]);
+    }
+  }
+  return result as T;
+}
+
+export function screenTemplate(template: unknown): ReturnType<typeof plain> {
+  const result = plain(template);
+  if (result[0] && isObject(result[1]) && own(result[1], "writer") === "fancy-screens") return [true, screenOrder(result[1])];
+  return result;
+}
+
+export function ambiguousScreenObject(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every((key, index) => key === String(index));
+}
 
 const UNSAFE = new Set([
   "formatter", "valueformatter", "link", "sublink", "href", "xlinkhref", "xlink:href",
@@ -32,8 +66,10 @@ export function screenRules(template: Json | null, options: Options | undefined)
   const out: ScreenRules = new Map();
   if (given === undefined || (Array.isArray(given) && given.length === 0)) return out;
   if (!isObject(given)) invalid("/screenFields");
-  for (const [component, input] of Object.entries(given)) {
+  for (const component of Object.keys(given)) {
     if (component.length === 0 || /^[0-9]+$/.test(component)) invalid("/screenFields");
+  }
+  for (const [component, input] of Object.entries(given)) {
     const at = pointer("/screenFields", component);
     const rules: unknown = isObject(input) && Object.keys(input).length === 0 ? [] : input;
     if (!Array.isArray(rules)) invalid(at);

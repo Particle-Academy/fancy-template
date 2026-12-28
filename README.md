@@ -38,7 +38,7 @@ holy-sheet strings are written `{ "value": s }` so data can never become a
 formula; dark-slide values are escaped for the element's markdown or html.
 
 The three legs run the same 243 existing `template/*` conformance rows and the
-143 new `template/screens` rows, and produce byte-identical output on every row and on
+223 new `template/screens` rows, and produce byte-identical output on every row and on
 the realistic templates in `examples/` (`php php/tests/parity.php`).
 
 <!-- fancy-agents-note:start -->
@@ -105,6 +105,15 @@ means no tokens. Other writers ignore this option, including malformed lists.
 - `url`, `online_orders` and `onset` are ordinary keys. An app must not list
   `url` for a component that opens it, or list another image-source, styling or
   executable prop. The app's list is a trust decision, not a sanitizer.
+
+Screens uses JavaScript-compatible map order: canonical indexes from `"0"`
+to `"4294967294"` sort numerically before ordinary keys in input order. Empty
+objects and lists keep their kinds. Non-empty objects with exactly the keys
+`"0"` through `"n-1"` are refused with `TEMPLATE_OBJECT_KEYS` where they would
+be written. Rename those keys or send a real list. In PHP, decode JSON as
+objects when the distinction matters (`json_decode($json)`), or use
+`stdClass` / `(object) []`; an existing PHP list is already a list. Existing
+writers keep their bytes and validation behavior.
 
 For ECharts categories, list `props.option.xAxis.data.*` as `value`. For pie
 objects also list `props.option.series.*.data.*.name` and

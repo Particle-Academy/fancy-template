@@ -25,7 +25,7 @@ import { limitsFrom, type Limits, type Options } from "./limits";
 import { Profile } from "./profile";
 import { Renderer } from "./renderer";
 import { tokenize as scan, type Part } from "./scanner";
-import { screenRules } from "./screens";
+import { screenOrder, screenRules, screenTemplate } from "./screens";
 
 export { TemplateError, type DataError, type Issue } from "./errors";
 export { DEFAULT_LIMITS, type Limits, type Options } from "./limits";
@@ -41,7 +41,7 @@ export interface InspectResult {
 
 export function inspect(template: unknown, options?: Options): InspectResult {
   const limits = limitsFrom(options);
-  const [isPlain, value] = plain(template);
+  const [isPlain, value] = screenTemplate(template);
   const rules = screenRules(isPlain ? value : null, options);
   const issues = isPlain ? Inspector.run(value, limits, rules) : [{ code: "TEMPLATE_SHAPE", path: "" }];
   return { ok: issues.length === 0, issues };
@@ -61,7 +61,7 @@ export function validateData(template: unknown, data: unknown, options?: Options
  */
 export function render(template: unknown, data: unknown, options?: Options): JsonObject {
   const limits = limitsFrom(options);
-  const [isPlain, value] = plain(template);
+  const [isPlain, value] = screenTemplate(template);
   if (!isPlain || !isObject(value)) throw new TemplateError("TEMPLATE_SHAPE", "");
   const rules = screenRules(value, options);
   const issues = Inspector.run(value, limits, rules);
@@ -89,7 +89,7 @@ export function render(template: unknown, data: unknown, options?: Options): Jso
  */
 export function preview(template: unknown, options?: Options): JsonObject {
   const data: Record<string, unknown> = {};
-  const [isPlain, value] = plain(template);
+  const [isPlain, value] = screenTemplate(template);
   screenRules(isPlain ? value : null, options);
   const variables = isPlain && isObject(value) ? own(value, "variables") : undefined;
   if (isObject(variables)) {
@@ -109,9 +109,10 @@ export function tokenize(text: string, options?: Options): Part[] {
 
 /** Reduce data to plain JSON, bound its depth, apply defaults, validate. */
 function prepare(template: unknown, data: unknown, limits: Limits, options?: Options): [JsonObject, DataError[]] {
-  const [plainTemplate, t] = plain(template);
+  const [plainTemplate, t] = screenTemplate(template);
   screenRules(plainTemplate ? t : null, options);
-  const [plainData, d] = plain(data);
+  const [plainData, rawData] = plain(data);
+  const d = plainTemplate && isObject(t) && own(t, "writer") === "fancy-screens" ? screenOrder(rawData) : rawData;
   if (!plainData) return [{}, [{ path: "", code: "DATA_TYPE" }]];
   const tooDeep = firstTooDeep(d as Json, limits.depth);
   if (tooDeep !== null) return [{}, [{ path: tooDeep, code: "DATA_TOO_DEEP" }]];

@@ -33,6 +33,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 require __DIR__.'/runner.php';
+require __DIR__.'/screens-fixtures.php';
 
 use FancyTemplate\Numbers;
 use ParticleAcademy\Conformance\Conformance;
@@ -44,6 +45,15 @@ $suites = ['template/tokenize', 'template/resolve', 'template/filters', 'templat
 
 function canon(mixed $v): string
 {
+    if ($v instanceof stdClass) {
+        $entries = [];
+        foreach (get_object_vars($v) as $key => $value) {
+            $entries[] = json_encode((string) $key, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).':'.canon($value);
+        }
+
+        return '{'.implode(',', $entries).'}';
+    }
+
     return match (true) {
         $v === null => 'null',
         is_bool($v) => $v ? 'true' : 'false',
@@ -100,7 +110,10 @@ $expected = readLines("{$tmp}/expected.txt");
 // The PHP leg, in-process, on the same rows (no skip honoured).
 $php = [];
 foreach ($suites as $suite) {
-    foreach (Conformance::cases($suite, $suite === 'template/screens' ? (getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: dirname($root).'/fancy-conformance') : null) as $case) {
+    $cases = $suite === 'template/screens'
+        ? screensFixtureCases(getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: dirname($root).'/fancy-conformance')
+        : Conformance::cases($suite);
+    foreach ($cases as $case) {
         try {
             $php["{$suite}/{$case['id']}"] = canon(runTemplateCase($case));
         } catch (Throwable $e) {

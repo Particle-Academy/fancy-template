@@ -19,8 +19,11 @@ final class Declarations
      *
      * @param  list<array{code: string, path: string}>  $issues
      */
-    public static function inspect(mixed $decl, string $path, array &$issues): void
+    public static function inspect(mixed $decl, string $path, array &$issues, bool $screenTypes = false): void
     {
+        if ($decl instanceof \stdClass) {
+            $decl = get_object_vars($decl);
+        }
         if (! Json::isObject($decl) || $decl === []) {
             $issues[] = ['code' => 'DECL_INVALID', 'path' => $path];
 
@@ -50,8 +53,8 @@ final class Declarations
                 'maxLength' => ! in_array($type, ['string', 'date', 'image'], true) || ! self::isCount($value),
                 'maxItems' => $type !== 'array' || ! self::isCount($value),
                 'items' => $type !== 'array',
-                'properties' => $type !== 'object' || ! Json::isObject($value),
-                'default', 'example' => self::validate($value, $decl, '') !== [],
+                'properties' => $type !== 'object' || ! Json::isObject($value, $screenTypes),
+                'default', 'example' => self::validate($value, $decl, '', $screenTypes) !== [],
                 default => true,
             };
             if ($bad) {
@@ -79,15 +82,15 @@ final class Declarations
         }
 
         foreach ($nested as [$sub, $at]) {
-            self::inspect($sub, $at, $issues);
+            self::inspect($sub, $at, $issues, $screenTypes);
         }
     }
 
     /** Whether a declaration passed inspect, so that validation may lean on its shape. */
-    public static function usable(mixed $decl): bool
+    public static function usable(mixed $decl, bool $screenTypes = false): bool
     {
         $issues = [];
-        self::inspect($decl, '', $issues);
+        self::inspect($decl, '', $issues, $screenTypes);
 
         return $issues === [];
     }
@@ -99,10 +102,10 @@ final class Declarations
      * @param  array<string, mixed>  $decl
      * @return list<array{path: string, code: string}>
      */
-    public static function validate(mixed $value, array $decl, string $path): array
+    public static function validate(mixed $value, array $decl, string $path, bool $screenTypes = false): array
     {
         $type = $decl['type'];
-        if (! self::typeOk($type, $value)) {
+        if (! self::typeOk($type, $value, $screenTypes)) {
             return [['path' => $path, 'code' => 'DATA_TYPE']];
         }
         if ($type === 'date' && Dates::parse($value) === null) {
@@ -125,12 +128,12 @@ final class Declarations
             }
             if (is_array($decl['items'] ?? null)) {
                 foreach ($value as $i => $item) {
-                    array_push($errors, ...self::validate($item, $decl['items'], Json::pointer($path, $i)));
+                    array_push($errors, ...self::validate($item, $decl['items'], Json::pointer($path, $i), $screenTypes));
                 }
             }
         }
-        if ($type === 'object' && is_array($decl['properties'] ?? null)) {
-            array_push($errors, ...self::validateMembers($value, $decl['properties'], $path));
+        if ($type === 'object' && Json::isObject($decl['properties'] ?? null)) {
+            array_push($errors, ...self::validateMembers($value, Json::members($decl['properties']), $path, $screenTypes));
         }
 
         return $errors;
@@ -143,11 +146,12 @@ final class Declarations
      * @param  array<string, mixed>  $members
      * @return list<array{path: string, code: string}>
      */
-    public static function validateMembers(array $object, array $members, string $path): array
+    public static function validateMembers(array|\stdClass $object, array $members, string $path, bool $screenTypes = false): array
     {
+        $object = Json::members($object);
         $errors = [];
         foreach ($members as $name => $decl) {
-            if (! is_array($decl) || ! self::usable($decl)) {
+            if (! is_array($decl) || ! self::usable($decl, $screenTypes)) {
                 continue;
             }
             $at = Json::pointer($path, $name);
@@ -158,7 +162,7 @@ final class Declarations
 
                 continue;
             }
-            array_push($errors, ...self::validate($object[$name], $decl, $at));
+            array_push($errors, ...self::validate($object[$name], $decl, $at, $screenTypes));
         }
 
         return $errors;
@@ -171,8 +175,10 @@ final class Declarations
      * @param  array<string, mixed>  $members
      * @return array<string, mixed>
      */
-    public static function applyDefaults(array $object, array $members): array
+    public static function applyDefaults(array|\stdClass $object, array $members): array|\stdClass
     {
+        $wasObject = $object instanceof \stdClass;
+        $object = Json::members($object);
         foreach ($members as $name => $decl) {
             if (! is_array($decl)) {
                 continue;
@@ -184,8 +190,8 @@ final class Declarations
                 continue;
             }
             $type = $decl['type'] ?? null;
-            if ($type === 'object' && is_array($decl['properties'] ?? null) && Json::isObject($object[$name])) {
-                $object[$name] = self::applyDefaults($object[$name], $decl['properties']);
+            if ($type === 'object' && Json::isObject($decl['properties'] ?? null) && Json::isObject($object[$name])) {
+                $object[$name] = self::applyDefaults($object[$name], Json::members($decl['properties']));
             }
             if ($type === 'array' && is_array($decl['items'] ?? null) && ($decl['items']['type'] ?? null) === 'object'
                 && is_array($decl['items']['properties'] ?? null) && Json::isList($object[$name])) {
@@ -197,7 +203,7 @@ final class Declarations
             }
         }
 
-        return $object;
+        return $wasObject && array_is_list($object) ? (object) $object : $object;
     }
 
     /**
@@ -210,7 +216,7 @@ final class Declarations
         return (is_int($v) || (is_float($v) && is_finite($v) && floor($v) === $v)) && $v >= 0;
     }
 
-    public static function typeOk(string $type, mixed $v): bool
+    public static function typeOk(string $type, mixed $v, bool $screenTypes = false): bool
     {
         return match ($type) {
             'string', 'date', 'image' => is_string($v),
@@ -218,7 +224,7 @@ final class Declarations
             'integer' => is_int($v) || (is_float($v) && is_finite($v) && floor($v) === $v),
             'boolean' => is_bool($v),
             'array' => Json::isList($v),
-            'object' => Json::isObject($v),
+            'object' => Json::isObject($v, $screenTypes),
             default => false,
         };
     }

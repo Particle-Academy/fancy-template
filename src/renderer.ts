@@ -7,7 +7,7 @@ import { hasOwn, imageType, isObject, own, pointer, setOwn, utf8Length, type Jso
 import type { Limits } from "./limits";
 import type { FieldRule, Profile } from "./profile";
 import { LOOP_HEADS, pathOnly, tokenize } from "./scanner";
-import { screenNumber } from "./screens";
+import { ambiguousScreenObject, screenNumber } from "./screens";
 
 /**
  * A writer's band field, the grammar last-word's `Schema::FIELD_TOKEN` and
@@ -237,6 +237,7 @@ export class Renderer {
         for (const filter of part.filters) value = applyFilter(filter, value);
         if (value === ABSENT) throw new TemplateError("TEMPLATE_MISSING", "");
         if (field.encode === "value" && parts.length === 1) {
+          if (ambiguousScreenObject(value)) throw new TemplateError("TEMPLATE_OBJECT_KEYS", path);
           if (typeof value === "number") return screenNumber(value, path);
           if (typeof value === "string" || typeof value === "boolean") return value;
           throw new TemplateError("TEMPLATE_NOT_SCALAR", "");

@@ -23,7 +23,7 @@ from ._json import image_type, is_number, pointer, utf8_length
 from ._limits import Limits
 from ._profile import Profile
 from ._scanner import LOOP_HEADS, is_digits, path_only, tokenize
-from ._screens import screen_number
+from ._screens import ambiguous_screen_object, screen_number
 
 # A writer's band field, the grammar last-word's Schema::FIELD_TOKEN and
 # fine-print's share. Run over a VALUE, never over template text; a value holding
@@ -250,6 +250,8 @@ class Renderer:
                 if value is ABSENT:
                     raise TemplateError("TEMPLATE_MISSING", "")
                 if field["encode"] == "value" and len(parts) == 1:
+                    if ambiguous_screen_object(value):
+                        raise TemplateError("TEMPLATE_OBJECT_KEYS", path)
                     if is_number(value):
                         return screen_number(value, path)
                     if isinstance(value, (str, bool)):

@@ -26,7 +26,7 @@ final class Template
     public static function inspect(mixed $template, array $options = []): array
     {
         $limits = Limits::from($options);
-        [$plain, $template] = Json::plain($template);
+        [$plain, $template] = Json::plain($template, true);
         $rules = Screens::options($plain ? $template : null, $options);
         $issues = $plain ? Inspector::run($template, $limits, $rules) : [['code' => 'TEMPLATE_SHAPE', 'path' => '']];
 
@@ -54,10 +54,10 @@ final class Template
      *
      * @throws TemplateError
      */
-    public static function render(mixed $template, mixed $data, array $options = []): array
+    public static function render(mixed $template, mixed $data, array $options = []): array|\stdClass
     {
         $limits = Limits::from($options);
-        [$plain, $template] = Json::plain($template);
+        [$plain, $template] = Json::plain($template, true);
         if (! $plain) {
             throw new TemplateError('TEMPLATE_SHAPE', '');
         }
@@ -86,8 +86,13 @@ final class Template
      *
      * @throws TemplateError
      */
-    public static function preview(mixed $template, array $options = []): array
+    public static function preview(mixed $template, array $options = []): array|\stdClass
     {
+        $screen = (is_array($template) && ($template['writer'] ?? null) === 'fancy-screens')
+            || ($template instanceof \stdClass && ($template->writer ?? null) === 'fancy-screens');
+        if ($screen) {
+            [, $template] = Json::plain($template, true);
+        }
         $data = [];
         foreach ((is_array($template) && Json::isObject($template['variables'] ?? null)) ? $template['variables'] : [] as $name => $decl) {
             if (is_array($decl) && array_key_exists('example', $decl)) {
@@ -95,7 +100,7 @@ final class Template
             }
         }
 
-        return self::render($template, $data, $options);
+        return self::render($template, $screen ? (object) $data : $data, $options);
     }
 
     /**
@@ -190,9 +195,10 @@ final class Template
      */
     private static function prepare(mixed $template, mixed $data, Limits $limits, array $options = []): array
     {
-        [$plainTemplate, $template] = Json::plain($template);
+        [$plainTemplate, $template] = Json::plain($template, true);
         Screens::options($plainTemplate ? $template : null, $options);
-        [$plainData, $data] = Json::plain($data);
+        $screenTypes = $plainTemplate && is_array($template) && ($template['writer'] ?? null) === 'fancy-screens';
+        [$plainData, $data] = Json::plain($data, false, $screenTypes);
         if (! $plainData) {
             return [[], [['path' => '', 'code' => 'DATA_TYPE']]];
         }
@@ -200,13 +206,13 @@ final class Template
         if ($tooDeep !== null) {
             return [[], [['path' => $tooDeep, 'code' => 'DATA_TOO_DEEP']]];
         }
-        if (! Json::isObject($data)) {
+        if (! Json::isObject($data, $screenTypes)) {
             return [[], [['path' => '', 'code' => 'DATA_TYPE']]];
         }
 
         $variables = $plainTemplate && Json::isObject($template) ? Inspector::variables($template) : [];
-        $errors = Declarations::validateMembers($data, $variables, '');
+        $errors = Declarations::validateMembers($data, $variables, '', $screenTypes);
 
-        return [Declarations::applyDefaults($data, $variables), $errors];
+        return [Json::members(Declarations::applyDefaults($data, $variables)), $errors];
     }
 }

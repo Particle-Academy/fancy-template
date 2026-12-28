@@ -7,25 +7,28 @@ use FancyTemplate\TemplateError;
 use ParticleAcademy\Conformance\Conformance;
 
 require_once __DIR__.'/runner.php';
+require_once __DIR__.'/screens-fixtures.php';
 
 function screenRows(): array
 {
     $root = getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: dirname(__DIR__, 3).'/fancy-conformance';
 
-    return Conformance::cases('template/screens', $root);
+    return screensFixtureCases($root);
 }
 
 it('runs exactly the authored screens inventory, with no missing extra or skipped row', function (): void {
     $inventory = json_decode(file_get_contents(dirname(__DIR__, 2).'/tests/fixtures/screens-inventory.json'), true, flags: JSON_THROW_ON_ERROR);
     $rows = screenRows();
-    expect($inventory)->toHaveCount(143);
+    expect($inventory)->toHaveCount(223);
     expect(array_column($rows, 'id'))->toBe($inventory);
     expect(array_filter($rows, static fn (array $r): bool => ! empty($r['skip'])))->toBe([]);
 });
 
 it('matches the authored screens row', function (array $row): void {
     $actual = runTemplateCase($row);
-    expect(Conformance::equals($actual, $row['expected']))->toBeTrue(json_encode($actual));
+    $wire = json_encode($actual, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
+    expect(Conformance::equals(json_decode($wire, true), $row['expected']))->toBeTrue($wire);
+    expect(screenKindLayout(json_decode($wire)))->toBe(screenKindLayout($row['_wireExpected']));
 })->with(static fn (): array => array_combine(array_column(screenRows(), 'id'), array_map(static fn (array $r): array => [$r], screenRows())));
 
 it('does not cache an apps screen field permissions for the next call', function (): void {

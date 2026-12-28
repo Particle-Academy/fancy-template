@@ -13,6 +13,58 @@ final class Screens
 
     private array $duplicates = [];
 
+    /** One iterative boundary helper for Screens map order and JSON kinds. */
+    public static function order(mixed $value, bool $deep = true): mixed
+    {
+        $pending = [[$value, 0]];
+        $frames = [];
+        $results = [];
+        $nextId = 1;
+        while ($pending !== []) {
+            [$source, $id] = array_pop($pending);
+            if (! is_array($source) && ! $source instanceof \stdClass) {
+                $results[$id] = $source;
+
+                continue;
+            }
+            $object = $source instanceof \stdClass || ! array_is_list($source);
+            $members = $source instanceof \stdClass ? get_object_vars($source) : $source;
+            $keys = array_keys($members);
+            if ($object) {
+                $indexes = array_filter($keys, static fn ($key): bool => preg_match('/^(0|[1-9][0-9]{0,9})$/D', (string) $key) === 1 && (float) $key < 4294967295);
+                usort($indexes, static fn ($a, $b): int => (int) $a <=> (int) $b);
+                $keys = [...$indexes, ...array_values(array_diff($keys, $indexes))];
+            }
+            $children = [];
+            foreach ($keys as $key) {
+                $childId = $nextId++;
+                $children[$key] = $childId;
+                if ($deep) {
+                    $pending[] = [$members[$key], $childId];
+                } else {
+                    $results[$childId] = $members[$key];
+                }
+            }
+            $frames[$id] = [$object, $children];
+        }
+        krsort($frames, SORT_NUMERIC);
+        foreach ($frames as $id => [$object, $children]) {
+            $out = [];
+            foreach ($children as $key => $childId) {
+                $out[$key] = $results[$childId];
+                unset($results[$childId]);
+            }
+            $results[$id] = $object && array_is_list($out) ? (object) $out : $out;
+        }
+
+        return $results[0];
+    }
+
+    public static function ambiguousObject(mixed $value): bool
+    {
+        return $value instanceof \stdClass && get_object_vars($value) !== [] && array_is_list(get_object_vars($value));
+    }
+
     public function __construct(private readonly array $rules, mixed $document)
     {
         $this->walk($document, '/document', [], null, true, false, false, false, false);
@@ -34,11 +86,14 @@ final class Screens
         if (! is_array($given) || ($given !== [] && array_is_list($given))) {
             self::invalid('/screenFields');
         }
-        $out = [];
-        foreach ($given as $component => $rules) {
+        $given = (array) self::order($given, false);
+        foreach (array_keys($given) as $component) {
             if ((string) $component === '' || preg_match('/^[0-9]+$/D', (string) $component)) {
                 self::invalid('/screenFields');
             }
+        }
+        $out = [];
+        foreach ($given as $component => $rules) {
             $at = Json::pointer('/screenFields', $component);
             if ($rules instanceof \stdClass && get_object_vars($rules) === []) {
                 $rules = [];
@@ -49,12 +104,14 @@ final class Screens
             $fields = [];
             foreach ($rules as $index => $rule) {
                 $base = Json::pointer($at, $index);
+                $objectRule = $rule instanceof \stdClass;
                 if ($rule instanceof \stdClass) {
                     $rule = get_object_vars($rule);
                 }
-                if (! Json::isObject($rule)) {
+                if (! $objectRule && ! Json::isObject($rule, true)) {
                     self::invalid($base);
                 }
+                $rule = (array) self::order($rule, false);
                 $path = $rule['path'] ?? null;
                 if (! is_string($path) || $path === '') {
                     self::invalid(Json::pointer($base, 'path'));

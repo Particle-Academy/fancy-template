@@ -19,7 +19,7 @@ from ._json import first_too_deep, image_type, pointer, string_bytes, utf8_lengt
 from ._limits import Limits
 from ._profile import Profile
 from ._scanner import LOOP_HEADS, count_tokens, is_digits, is_name, path_only, tokenize
-from ._screens import ScreenRules
+from ._screens import ScreenRules, ambiguous_screen_object
 
 DeclFrame = dict[str, Any]  # {"name": str, "decl": Any}
 
@@ -172,6 +172,9 @@ class Inspector:
         directive_depth: int,
         is_element: bool,
     ) -> None:
+        if self.screen_rules is not None and ambiguous_screen_object(value):
+            self._issue("TEMPLATE_OBJECT_KEYS", path)
+            return
         if isinstance(value, str):
             self._string(value, path, segments, frames)
             return

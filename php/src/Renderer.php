@@ -47,12 +47,12 @@ final class Renderer
      * @param  array<string, mixed>  $variables
      * @return array<string, mixed>
      */
-    public static function run(array $document, array $data, array $variables, Profile $profile, Limits $limits): array
+    public static function run(array|\stdClass $document, array $data, array $variables, Profile $profile, Limits $limits): array|\stdClass
     {
         $self = new self($profile, $data, $variables, $limits);
         $self->count(null);
 
-        return $self->object($document, '/document', [], []);
+        return $document instanceof \stdClass ? $document : $self->object($document, '/document', [], []);
     }
 
     /** CommonMark: a backslash before every ASCII punctuation character (SPEC.md section 9). */
@@ -115,6 +115,9 @@ final class Renderer
             return $out;
         }
         if (! is_array($value)) {
+            if ($this->profile->writer === 'fancy-screens' && Screens::ambiguousObject($value)) {
+                throw new TemplateError('TEMPLATE_OBJECT_KEYS', $path);
+            }
             if ((is_int($value) || is_float($value)) && ($this->profile->field($segments, $path)['encode'] ?? null) === 'value') {
                 $value = Screens::number($value, $path);
             }
@@ -310,10 +313,14 @@ final class Renderer
         }
 
         foreach (array_slice($steps, 1) as $step) {
+            $objectKind = $value instanceof \stdClass;
+            if ($objectKind) {
+                $value = get_object_vars($value);
+            }
             if (! is_array($value)) {
                 return Absent::Value;
             }
-            if (array_is_list($value)) {
+            if (! $objectKind && array_is_list($value)) {
                 if (! ctype_digit($step) || ! array_key_exists((int) $step, $value)) {
                     return Absent::Value;
                 }
@@ -369,6 +376,9 @@ final class Renderer
                     throw new TemplateError('TEMPLATE_MISSING', '');
                 }
                 if ($field['encode'] === 'value' && count($parts) === 1) {
+                    if (Screens::ambiguousObject($value)) {
+                        throw new TemplateError('TEMPLATE_OBJECT_KEYS', $path);
+                    }
                     if (is_int($value) || is_float($value)) {
                         return Screens::number($value, $path);
                     }

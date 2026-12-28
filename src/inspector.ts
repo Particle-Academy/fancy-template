@@ -6,7 +6,7 @@ import { firstTooDeep, imageType, isObject, own, pointer, stringBytes, type Json
 import type { Limits } from "./limits";
 import { Profile } from "./profile";
 import { countTokens, isName, LOOP_HEADS, pathOnly, tokenize, type Part, type TokenPart } from "./scanner";
-import type { ScreenRules } from "./screens";
+import { ambiguousScreenObject, type ScreenRules } from "./screens";
 
 /**
  * Everything that can be known about a template without data (SPEC.md
@@ -189,6 +189,10 @@ export class Inspector {
   }
 
   private walk(value: Json, path: string, segments: string[], frames: DeclFrame[], directiveDepth: number, isElement: boolean): void {
+    if (this.screenRules !== undefined && ambiguousScreenObject(value)) {
+      this.issue("TEMPLATE_OBJECT_KEYS", path);
+      return;
+    }
     if (typeof value === "string") {
       this.string(value, path, segments, frames);
       return;

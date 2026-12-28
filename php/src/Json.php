@@ -15,9 +15,21 @@ final class Json
     }
 
     /** A JSON object, as PHP decodes one. `[]` is both, and counts as an empty object here. */
-    public static function isObject(mixed $v): bool
+    public static function isObject(mixed $v, bool $strict = false): bool
     {
+        if ($v instanceof \stdClass) {
+            return true;
+        }
+        if ($strict) {
+            return is_array($v) && ! array_is_list($v);
+        }
+
         return is_array($v) && ($v === [] || ! array_is_list($v));
+    }
+
+    public static function members(array|\stdClass $value): array
+    {
+        return $value instanceof \stdClass ? get_object_vars($value) : $value;
     }
 
     public static function isList(mixed $v): bool
@@ -39,10 +51,16 @@ final class Json
      *
      * @return array{0: bool, 1: mixed}
      */
-    public static function plain(mixed $value): array
+    public static function plain(mixed $value, bool $detectScreens = false, bool $screenData = false): array
     {
         try {
             $json = json_encode($value, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION, 4096);
+            if ($detectScreens || $screenData) {
+                $objects = json_decode($json, false, 4096, JSON_THROW_ON_ERROR);
+                if ($screenData || ($objects instanceof \stdClass && ($objects->writer ?? null) === 'fancy-screens')) {
+                    return [true, Screens::order($objects)];
+                }
+            }
 
             return [true, json_decode($json, true, 4096, JSON_THROW_ON_ERROR)];
         } catch (\JsonException) {
@@ -53,7 +71,7 @@ final class Json
     /** Pointer of the first container, in document order, above `$limit` levels (the root is level 1). */
     public static function firstTooDeep(mixed $value, int $limit, string $path = '', int $level = 1): ?string
     {
-        if (! is_array($value)) {
+        if (! is_array($value) && ! $value instanceof \stdClass) {
             return null;
         }
         if ($level > $limit) {
@@ -81,11 +99,11 @@ final class Json
         if (is_string($value)) {
             return strlen($value);
         }
-        if (! is_array($value)) {
+        if (! is_array($value) && ! $value instanceof \stdClass) {
             return 0;
         }
         $total = 0;
-        $isList = array_is_list($value);
+        $isList = is_array($value) && array_is_list($value);
         foreach ($value as $k => $v) {
             $total += ($isList ? 0 : strlen((string) $k)) + self::stringBytes($v);
         }

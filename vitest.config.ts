@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
@@ -8,6 +8,6 @@ export default defineConfig({
     // they fail here for reasons that have nothing to do with this code, and a
     // reader cannot tell which suite a failure belongs to.
     // The pinned screens checkout supplies data, not another Vitest suite.
-    exclude: ["**/node_modules/**", "**/dist/**", "vendor/**", "python/**", ".screens-conformance/**"],
+    exclude: [...configDefaults.exclude, "vendor/**", "python/**", ".screens-conformance/**"],
   },
 });

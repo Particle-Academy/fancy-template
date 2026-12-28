@@ -41,7 +41,7 @@ final class Inspector
     /** The declared variables of a template that passed inspect. */
     public static function variables(array $template): array
     {
-        return Json::isObject($template['variables'] ?? null) ? $template['variables'] : [];
+        return Json::isObject($template['variables'] ?? null) ? Json::members($template['variables']) : [];
     }
 
     private function inspect(mixed $template): void
@@ -87,10 +87,10 @@ final class Inspector
                 'fancyTemplate' => ($value === 1 || $value === 1.0) ? null : $this->issue('TEMPLATE_VERSION', $at),
                 'writer' => ($this->profile = Profile::for($value, $this->screenRules, $template['document'] ?? null)) !== null ? null : $this->issue('TEMPLATE_WRITER', $at),
                 'description' => is_string($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
-                'variables' => Json::isObject($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
-                'document' => Json::isObject($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
+                'variables' => Json::isObject($value, $this->screenRules !== null) ? null : $this->issue('TEMPLATE_SHAPE', $at),
+                'document' => Json::isObject($value, $this->screenRules !== null) ? null : $this->issue('TEMPLATE_SHAPE', $at),
                 // Opaque: an object, and nothing in it is read (SPEC.md section 2).
-                'editor' => Json::isObject($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
+                'editor' => Json::isObject($value, $this->screenRules !== null) ? null : $this->issue('TEMPLATE_SHAPE', $at),
                 default => $this->issue('TEMPLATE_SHAPE', $at),
             };
         }
@@ -100,7 +100,7 @@ final class Inspector
             }
         }
 
-        if (Json::isObject($template['variables'] ?? [])) {
+        if (Json::isObject($template['variables'] ?? [], $this->screenRules !== null)) {
             foreach ($template['variables'] ?? [] as $name => $decl) {
                 $at = Json::pointer('/variables', $name);
                 if (! Scanner::isName((string) $name)) {
@@ -108,12 +108,12 @@ final class Inspector
 
                     continue;
                 }
-                Declarations::inspect($decl, $at, $this->issues);
+                Declarations::inspect($decl, $at, $this->issues, $this->screenRules !== null);
                 $this->variables[(string) $name] = $decl;
             }
         }
 
-        if ($this->profile !== null && Json::isObject($template['document'] ?? null)) {
+        if ($this->profile !== null && Json::isObject($template['document'] ?? null, $this->screenRules !== null)) {
             $this->walk($template['document'], '/document', [], [], 0, false);
         }
     }
@@ -143,6 +143,11 @@ final class Inspector
      */
     private function walk(mixed $value, string $path, array $segments, array $frames, int $directiveDepth, bool $isElement): void
     {
+        if ($this->screenRules !== null && Screens::ambiguousObject($value)) {
+            $this->issue('TEMPLATE_OBJECT_KEYS', $path);
+
+            return;
+        }
         if (is_string($value)) {
             $this->string($value, $path, $segments, $frames);
 
