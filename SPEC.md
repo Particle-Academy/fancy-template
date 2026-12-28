@@ -511,6 +511,8 @@ an ordered list of `{ path, encode }` rules:
   a field with no matching rule refuses its tokens as `TOKEN_FORBIDDEN_FIELD`.
   Literal token-free data is preserved. The rule is applied on each public
   `render`; a previous `inspect` is neither required nor trusted.
+- Empty `screenFields`, whether written `{}` or `[]`, is an empty map in all
+  three languages; a non-empty list is `OPTION_FIELDS` at `/screenFields`.
 - A nested schema node uses its own type's list. A parent's `children.*` or
   broader wildcard rule does not grant its child node permission to fill
   anything. A node's `type` and `id` never take tokens, even when listed.
