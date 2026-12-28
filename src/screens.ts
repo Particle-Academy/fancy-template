@@ -8,7 +8,7 @@ export interface ScreenField {
   path: string;
   encode: "text" | "markdown" | "value";
 }
-export type ScreenFields = Record<string, readonly ScreenField[]>;
+export type ScreenFields = Record<string, readonly ScreenField[] | Readonly<Record<string, never>>>;
 export type ScreenRules = Map<string, (FieldRule & { pattern: string[] })[]>;
 
 /** Screens map order and JSON kinds, applied only at the new writer's boundary. */
