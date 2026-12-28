@@ -496,6 +496,28 @@ an ordered list of `{ path, encode }` rules:
 } }
 ```
 
+**Screens map order.** For this writer only, every map read from the template,
+bound data or `screenFields` uses ECMAScript own-string-key order: canonical
+decimal keys from `"0"` through `"4294967294"` (no leading zeros) come first,
+in ascending numeric order; every other key follows in input order. Thus
+`"01"`, `"-1"`, `"4294967295"` and `"1.5"` are ordinary strings. This named
+rule determines output bytes, traversal and error precedence, including depth
+errors and nested maps. Where this specification says written, document or
+map order, screens uses **Screens map order**. Other writers keep their current
+order. Limits are read before writer selection and keep their existing native
+configuration errors, including the first unknown limit's name.
+
+**JSON kinds.** Empty objects remain `{}` and empty lists remain `[]`, in
+literal props, nested values, defaults, examples and bound data. An object with
+exactly the non-empty key set `"0"` through `"n-1"` cannot be written: inspect
+reports `TEMPLATE_OBJECT_KEYS` at that object, and render refuses it. A bound
+value of that shape is refused with the same code at its token's write path.
+This is checked before PHP's associative conversion can turn an object into a
+list. JSON text decoded as objects and `stdClass` values retain that distinction;
+a PHP array that is already a list has no object identity to recover and stays
+a list. The empty object is preserved, not refused. No JSON-kind or ordering
+change applies to an existing writer.
+
 - A path starts at its schema node, with non-empty dot-separated segments. A
   literal segment matches that exact key; `*` matches exactly one key or index.
   `**` is invalid for this writer. Paths, component names and ordinary keys are
@@ -648,7 +670,8 @@ PHP `Template::validateData`, TypeScript `validateData`, Python `validate_data`)
   `document` depth-first. Within an object its `$` keys come first, in written
   order, then its other entries in written order (a splice then walks its
   `$value`, section 8). Within a string, tokens in
-  order; within a token, its path before its filters.
+  order; within a token, its path before its filters. For `fancy-screens`, the
+  named **Screens map order** rule in section 9.1 replaces written key order.
 - `validateData(template, data, options?) -> errors` (section 4).
 - `render(template, data, options?) -> document`, or throws `TemplateError { code, path, variable? }`.
   Order: `inspect` (first issue), then `validateData` (first error), then render.
