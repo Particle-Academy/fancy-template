@@ -66,9 +66,9 @@ A visual builder (fancy-template-ui) keeps what it needs to reopen a template
   rendering**; a host never needs the builder to render.
 - **Never in the output.** `render` and `preview` return the document only.
 - **Preserved.** No function changes the template it is given, so a host that
-  stores the template stores `editor` exactly as given. (In PHP an empty object
-  and an empty list decode alike, as everywhere in this file: a builder that
-  needs the difference must not rely on it.)
+  stores the template stores `editor` exactly as given. (Existing PHP writers
+  use associative decoding, which merges empty object/list representations.
+  Screens preserves JSON kinds; load stored templates as objects in PHP.)
 - **Bounded on its own.** Its size counts toward `limits.editorBytes`, not
   `templateBytes`, so a large builder source does not eat the document's budget
   (section 10). It is inside the envelope, so `depth` applies to it, and so do
@@ -507,16 +507,27 @@ map order, screens uses **Screens map order**. Other writers keep their current
 order. Limits are read before writer selection and keep their existing native
 configuration errors, including the first unknown limit's name.
 
-**JSON kinds.** Empty objects remain `{}` and empty lists remain `[]`, in
-literal props, nested values, defaults, examples and bound data. An object with
+**Empty object aliases.** For screens only, where an object is required by the
+data declaration, an empty list `[]` is accepted and read as `{}`. This includes
+the data root, object variables and properties, and their defaults and examples.
+The envelope's `variables` and a declaration's `properties` also accept `[]` as
+an empty map. A non-empty list in one of these positions remains invalid; an
+empty object where a list is declared remains invalid. Once read as an object,
+the value stays an object, including through default application. These are
+contextual aliases, not a conversion of literal document lists.
+
+**JSON kinds.** Literal empty objects remain `{}` and literal empty lists remain
+`[]` in the document, including props and nested values. Bound values preserve
+their kind after the object-context aliases above have been applied. An object with
 exactly the non-empty key set `"0"` through `"n-1"` cannot be written: inspect
 reports `TEMPLATE_OBJECT_KEYS` at that object, and render refuses it. A bound
 value of that shape is refused with the same code at its token's write path.
 This is checked before PHP's associative conversion can turn an object into a
 list. JSON text decoded as objects and `stdClass` values retain that distinction;
-a PHP array that is already a list has no object identity to recover and stays
-a list. The empty object is preserved, not refused. No JSON-kind or ordering
-change applies to an existing writer.
+a PHP array that is already a list has no object identity to recover. It stays
+a literal list in the document; in an object-declared position, an empty list
+uses the alias above. The empty object is preserved, not refused. No JSON-kind
+or ordering change applies to an existing writer.
 
 - A path starts at its schema node, with non-empty dot-separated segments. A
   literal segment matches that exact key; `*` matches exactly one key or index.
@@ -611,9 +622,10 @@ plain-JSON boundaries and the conformance comparison are unchanged.
 `null` remains a data type error (`DATA_TYPE`), not an absent value. For an
 optional numeric measurement, `{{ row.rate | default:"-" }}` keeps a present
 number, including a real zero, as a number and writes `"-"` for an absent one.
-It never manufactures zero. That sentinel is ECharts advice: react-fancy's
-own charts turn `"-"` into NaN; an app listing one of those components maps
-`"-"` to `null` in its own component.
+It never manufactures zero. That sentinel is ECharts advice: react-fancy's own
+charts before **6.36.0** turn `"-"` into NaN. From **6.36.0**, such text is a
+missing value drawn as a gap, with a development warning. `null` remains the
+cleaner choice for those charts; an app can map `"-"` to `null` in its wrapper.
 
 Filled markdown is only as safe as the consuming app's markdown renderer.
 Use react-fancy **6.33.2 or later** for the renderer's security fixes; escaping
