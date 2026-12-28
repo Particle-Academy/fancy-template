@@ -12,7 +12,7 @@ Design and the owner's decisions: envelope `.ai/plans/document-writer-templates.
 ## 1. What this is
 
 A **document template** is a writer document (fine-print, last-word, dark-slide,
-holy-sheet JSON) with `{{ tokens }}` in some string values and JSON directives on
+holy-sheet JSON, or a fancy-screens schema tree) with `{{ tokens }}` in some string values and JSON directives on
 some array items, plus a declaration of the data it needs. `render(template,
 data)` returns a plain writer document, which the host then passes through that
 writer's own `validate` and `write`. The writers do not depend on this package.
@@ -41,6 +41,11 @@ wire.
 | anything else except `description` (a string) | not allowed | `TEMPLATE_SHAPE` |
 
 The envelope itself must be an object (`TEMPLATE_SHAPE` at path `""`).
+
+`screenFields` belongs to the app's options, never to this envelope. An envelope
+containing it is `TEMPLATE_SHAPE` at `/screenFields`, including for the
+`fancy-screens` writer. A stored template cannot grant itself permission to fill
+a field.
 
 ### `editor`: a builder's own source, carried and never read
 
@@ -401,6 +406,15 @@ Static issues (`inspect`):
 At render, a `$each` path that is absent is `TEMPLATE_MISSING` and one that is not
 an array is `DIRECTIVE_NOT_ARRAY`.
 
+For `fancy-screens`, a literal `id` on a repeated schema node, any schema node
+inside that repeated node, or any schema node in a `$spread` group is
+`DIRECTIVE_DUPLICATE_ID` at that node's `id` in the template. This is static:
+an empty input array or an `$if` that would drop the node does not authorize an
+id that could otherwise be duplicated. A token in a node's `id` is forbidden
+instead; ids are never generated from template data. Non-repeated literal ids
+are left alone. Repetition, splice and spread order and bounds are otherwise
+unchanged.
+
 ## 9. Profiles
 
 A profile is data (`profiles/<writer>.json`): which string fields may hold tokens
@@ -451,8 +465,115 @@ languages, and fancy-slides edits them in a plain textarea, so a markdown
 escape would print its backslashes in both. A value reaches the notes exactly
 as given (template/profiles 0104).
 
-Profiles: `fine-print`, `last-word`, `dark-slide` and `holy-sheet`, implemented
-in all three legs (phase 6).
+Profiles: `fine-print`, `last-word`, `dark-slide`, `holy-sheet` and
+`fancy-screens`, implemented in all three legs. The first four read the shared
+profile data; `fancy-screens` uses the app-supplied field rules below. No writer
+package is a dependency of this feature.
+
+### 9.1 fancy-screens: an app's schema field list
+
+`writer: "fancy-screens"` renders a plain schema tree with nodes shaped
+`{ id?, type, props?, children? }`. It does not draw, instantiate a component or
+validate a registered component's own props. A schema node is the root or an
+object in a schema node's `children`; nested props data is not a schema node
+merely because it has a `type` key. In particular, an ECharts series with
+`type: "bar"` remains chart data. Directives resolve to this same tree.
+
+The app passes `options.screenFields`, a map from the exact component type to
+an ordered list of `{ path, encode }` rules:
+
+```json
+{ "screenFields": {
+  "heading": [{ "path": "children.*", "encode": "text" }],
+  "markdown": [{ "path": "props.value", "encode": "markdown" }],
+  "table": [{ "path": "props.rows.*.*", "encode": "value" }],
+  "echart": [
+    { "path": "props.option.xAxis.data.*", "encode": "value" },
+    { "path": "props.option.series.*.data.*", "encode": "value" },
+    { "path": "props.option.series.*.data.*.value", "encode": "value" },
+    { "path": "props.option.series.*.data.*.name", "encode": "value" }
+  ]
+} }
+```
+
+- A path starts at its schema node, with non-empty dot-separated segments. A
+  literal segment matches that exact key; `*` matches exactly one key or index.
+  `**` is invalid for this writer. Paths, component names and ordinary keys are
+  case-sensitive. The first matching rule wins.
+- Only `text`, `markdown` and `value` encodings are accepted. The map, its
+  lists and each rule must have the stated shape; component names and paths
+  are non-empty strings, and a rule contains exactly `path` and `encode`.
+  Invalid options throw `TemplateError` with code `OPTION_FIELDS` and a JSON
+  Pointer into the options, for example `/screenFields/table/0/path`. Options
+  are checked whenever `inspect`, `validateData`, `preview` or `render` reads
+  them, before processing template or data. No data value is in the error.
+- No list (or an empty map) authorizes no fields. A component with no list or
+  a field with no matching rule refuses its tokens as `TOKEN_FORBIDDEN_FIELD`.
+  Literal token-free data is preserved. The rule is applied on each public
+  `render`; a previous `inspect` is neither required nor trusted.
+- A nested schema node uses its own type's list. A parent's `children.*` or
+  broader wildcard rule does not grant its child node permission to fill
+  anything. A node's `type` and `id` never take tokens, even when listed.
+  Tokens in object keys remain `TOKEN_IN_KEY`.
+- Field matching uses the document path after resolving directives. Neither
+  `$value` nor the artificial grouping array of `$spread` is a path segment.
+  Error pointers still name the original template, including `$value` where
+  written. A spread cannot bypass a component's own field rules.
+
+#### Fields that no list can authorize
+
+Every key on the real document path is checked, including ancestors outside
+the current schema node. The following keys are refused without regard to
+ASCII letter case:
+
+`formatter`, `valueFormatter`, `link`, `sublink`, `href`, `xlinkHref`,
+`xlink:href`, `src`, `srcSet`, `srcDoc`, `action`, `formAction`, `poster`,
+`html`, `innerHTML`, `dangerouslySetInnerHTML`, `style`, `extraCssText`.
+
+An event key starting with `on` followed by an ASCII uppercase letter is also
+refused. `online_orders` and `onset` are ordinary keys.
+
+A rule explicitly naming a refused key is `OPTION_FIELDS` at its `path` when
+the options are read. A wildcard can encounter one only in the actual
+document: any token at or below that key is `TOKEN_UNSAFE_FIELD`, even when a
+rule would otherwise allow it. This check includes values written inside a
+`$value` or `$spread` group. Its pointer ends at or below the refused key;
+rename that column or move the data to a safe field. An unsafe field is never
+downgraded to the less specific `TOKEN_FORBIDDEN_FIELD`.
+
+`url` is an ordinary column name, not a refused key. The app must not list it
+for a component that opens it, nor list another prop that opens an address,
+loads an image, applies a style or interprets executable content. A field list
+is the app's trust decision, not a sanitizer for arbitrary components.
+
+#### `value` and missing chart measurements
+
+`text` and `markdown` keep section 9's existing rules. Under `value`, a string
+that is exactly one token keeps the result **after all filters** when that
+result is a number, boolean or string. A string is kept exactly, including
+`"1062.4900"`. Surrounding text makes the result a string. An object or list is
+`TEMPLATE_NOT_SCALAR`; there is no container injection. Filled text is never
+scanned again.
+
+`value` is not valid for schema `children`, which carry text or nested nodes.
+A rule whose path can select `children` (a first segment of `children` or `*`)
+with this encoding is `OPTION_FIELDS` at that rule's `encode`.
+
+A numeric result with magnitude above `9007199254740991` is
+`VALUE_UNSAFE_NUMBER` at render in every language; send it as a string instead.
+This includes a literal number in a field matched by a `value` rule. Existing
+encodings keep their current number behaviour.
+
+`null` remains a data type error (`DATA_TYPE`), not an absent value. For an
+optional numeric measurement, `{{ row.rate | default:"-" }}` keeps a present
+number, including a real zero, as a number and writes `"-"` for an absent one.
+It never manufactures zero. That sentinel is ECharts advice: react-fancy's
+own charts turn `"-"` into NaN; an app listing one of those components maps
+`"-"` to `null` in its own component.
+
+Filled markdown is only as safe as the consuming app's markdown renderer.
+Use react-fancy **6.33.2 or later** for the renderer's security fixes; escaping
+the filled values does not replace that requirement.
 
 ## 10. Bounds
 
@@ -482,6 +603,10 @@ first and stop `inspect`: a template over one of them is reported with that one
 issue. `editorBytes` is measured whatever `editor` holds, so a non-object over
 the limit is `TEMPLATE_EDITOR_TOO_LARGE`, not `TEMPLATE_SHAPE`. fancy-expr's own limits
 (8192 bytes, depth 64) apply inside `$if` as well.
+
+All the same template, iteration, nesting and output limits apply to
+`fancy-screens`, including nested schema nodes and values emitted through
+`$value` and `$spread`. Its field list does not disable or raise any bound.
 
 ## 11. API
 
