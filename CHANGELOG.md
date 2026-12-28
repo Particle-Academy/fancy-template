@@ -17,10 +17,14 @@ version number is not a compatibility promise until 1.0.
   refused. Numbers above the safe integer magnitude must be strings, and
   `value` normalizes numeric zero to positive zero. Existing writers ignore
   this option. Filled markdown requires react-fancy 6.33.2 or later.
-  Screens uses JavaScript-compatible map order and preserves empty JSON kinds.
+  Screens uses JavaScript-compatible map order and preserves literal JSON kinds.
+  In declared object contexts an empty list is read as an empty object, including
+  defaults/examples, the data root and empty variables/properties maps. Non-empty
+  lists there remain invalid; empty objects are never read as lists.
   Objects whose keys are exactly `0` through `n-1` are refused at their write
   location; send a real list or rename those keys. PHP callers should keep
-  object identity when decoding JSON. Existing writers keep their current
+  object identity when decoding stored templates (objects, not associative arrays);
+  empty objects in returned trees are `stdClass`. Existing writers keep their current
   associative-array behavior.
 
 ### Security

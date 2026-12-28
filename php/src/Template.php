@@ -202,6 +202,9 @@ final class Template
         if (! $plainData) {
             return [[], [['path' => '', 'code' => 'DATA_TYPE']]];
         }
+        if ($screenTypes) {
+            $data = Screens::data($data, $template);
+        }
         $tooDeep = Json::firstTooDeep($data, $limits->depth);
         if ($tooDeep !== null) {
             return [[], [['path' => $tooDeep, 'code' => 'DATA_TOO_DEEP']]];

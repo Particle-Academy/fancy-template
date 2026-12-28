@@ -60,7 +60,10 @@ ancestors, independently of field authorization.
 
 The screens boundary applies **Screens map order** once to each template/data
 tree and at the options boundary. Keep it iterative, preserve empty JSON kinds
-and retain PHP object identity before associative decoding. Do not turn a
+and retain PHP object identity before associative decoding. Object-declared
+empty-list aliases are normalized before validation/defaults, including nested
+values and declaration maps; they must behave as objects afterward. Never
+convert literal document lists or non-empty lists. Do not turn a
 numeric-key object into a list. Shared-row tests compare values AND a separate
 ordered kind layout; a comparator that ignores object order or collapses empty
 containers is not enough. Legacy writers use their existing conversion path.
@@ -146,9 +149,9 @@ the envelope only. CI runs `parity.php` without `--writers`.
 
 ## Traps
 
-- `[]` is both an empty object and an empty list in PHP. `Json::isObject`
-  treats it as an object; a template using `{}` meaningfully round-trips as `[]`
-  in the PHP leg only.
+- Legacy writers keep PHP's existing empty-object/list conversion. Screens
+  instead preserves literal JSON kinds, normalizes only declared object aliases
+  and returns nested empty objects as `stdClass`; see the boundary policy above.
 - PHP decodes an object key spelled with digits as an INTEGER key, and a
   `{"0":..,"1":..}` object as a list. JavaScript reorders integer-like keys to
   the front of an object. Avoid digit keys in templates.

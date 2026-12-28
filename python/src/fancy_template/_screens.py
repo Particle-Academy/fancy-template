@@ -79,8 +79,60 @@ def screen_order(value: Any, deep: bool = True) -> Any:
 def screen_template(template: Any) -> tuple[bool, Any]:
     ok, value = plain(template)
     if ok and isinstance(value, dict) and value.get("writer") == "fancy-screens":
-        value = screen_order(value)
+        value = screen_declarations(screen_order(value))
     return ok, value
+
+
+def _empty_object_alias(value: Any) -> Any:
+    return {} if isinstance(value, list) and not value else value
+
+
+def screen_value(value: Any, declaration: Any) -> Any:
+    """Contextual aliases in a fresh JSON tree; literal document lists are untouched."""
+    box = {"value": value}
+    pending: list[tuple[Any, Any, Any, Any]] = [(value, declaration, box, "value")]
+    while pending:
+        current, decl, parent, key = pending.pop()
+        if not isinstance(decl, dict):
+            continue
+        if decl.get("type") == "object":
+            current = _empty_object_alias(current)
+            parent[key] = current
+            properties = decl.get("properties")
+            if isinstance(current, dict) and isinstance(properties, dict):
+                for name, child in properties.items():
+                    if name in current:
+                        pending.append((current[name], child, current, name))
+        elif decl.get("type") == "array" and isinstance(current, list) and isinstance(decl.get("items"), dict):
+            for index, member in enumerate(current):
+                pending.append((member, decl["items"], current, index))
+    return box["value"]
+
+
+def screen_declarations(template: dict[str, Any]) -> dict[str, Any]:
+    if "variables" in template:
+        template["variables"] = _empty_object_alias(template["variables"])
+    variables = template.get("variables")
+    pending = list(variables.values()) if isinstance(variables, dict) else []
+    while pending:
+        decl = pending.pop()
+        if not isinstance(decl, dict):
+            continue
+        if decl.get("type") == "object" and "properties" in decl:
+            decl["properties"] = _empty_object_alias(decl["properties"])
+            if isinstance(decl["properties"], dict):
+                pending.extend(decl["properties"].values())
+        elif decl.get("type") == "array" and isinstance(decl.get("items"), dict):
+            pending.append(decl["items"])
+        for key in ("default", "example"):
+            if key in decl:
+                decl[key] = screen_value(decl[key], decl)
+    return template
+
+
+def screen_data(value: Any, template: Any) -> Any:
+    variables = template.get("variables") if isinstance(template, dict) else None
+    return screen_value(value, {"type": "object", "properties": variables if isinstance(variables, dict) else {}})
 
 
 def ambiguous_screen_object(value: Any) -> bool:

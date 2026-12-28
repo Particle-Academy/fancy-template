@@ -37,8 +37,8 @@ value, and every input is bounded. Values are encoded for where they land:
 holy-sheet strings are written `{ "value": s }` so data can never become a
 formula; dark-slide values are escaped for the element's markdown or html.
 
-The three legs run the same 243 existing `template/*` conformance rows and the
-223 new `template/screens` rows, and produce byte-identical output on every row and on
+The three legs run the same 249 existing `template/*` conformance rows and the
+249 new `template/screens` rows, and produce byte-identical output on every row and on
 the realistic templates in `examples/` (`php php/tests/parity.php`).
 
 <!-- fancy-agents-note:start -->
@@ -108,18 +108,29 @@ means no tokens. Other writers ignore this option, including malformed lists.
 
 Screens uses JavaScript-compatible map order: canonical indexes from `"0"`
 to `"4294967294"` sort numerically before ordinary keys in input order. Empty
-objects and lists keep their kinds. Non-empty objects with exactly the keys
+literal objects and lists keep their kinds. In declared object contexts, an
+empty list is read as an empty object: this includes the bound data root,
+object variables/properties and their defaults/examples. `variables: []` and
+`properties: []` are also empty maps. Non-empty lists there remain invalid;
+empty objects are never read as lists. Non-empty objects with exactly the keys
 `"0"` through `"n-1"` are refused with `TEMPLATE_OBJECT_KEYS` where they would
 be written. Rename those keys or send a real list. In PHP, decode JSON as
-objects when the distinction matters (`json_decode($json)`), or use
-`stdClass` / `(object) []`; an existing PHP list is already a list. Existing
-writers keep their bytes and validation behavior.
+objects (`json_decode($json)`, without `true`), or use Laravel's `object` cast.
+An array cast or associative JSON decode has already erased empty object/list
+and numbered-object identity. Use `stdClass` / `(object) []` when building an
+object by hand. Literal PHP lists in the document stay lists. `render()`
+normally returns a PHP array for a non-empty root object, or `stdClass` for an
+empty root object. Empty objects inside the result are `stdClass`; JSON lists
+are PHP arrays. Pass that tree to `json_encode()` without recursively casting
+its objects to arrays. Existing writers keep their bytes and validation behavior.
 
 For ECharts categories, list `props.option.xAxis.data.*` as `value`. For pie
 objects also list `props.option.series.*.data.*.name` and
 `props.option.series.*.data.*.value`. The `"-"` sentinel above is for ECharts;
-react-fancy's own charts turn it into NaN, so a wrapper around those charts
-maps it to `null` itself. Full rules and error pointers: SPEC.md section 9.1.
+react-fancy's own charts before 6.36.0 turn it into NaN. From 6.36.0, such text
+is a missing value drawn as a gap, with a development warning. `null` is still
+cleaner, so a wrapper can map the sentinel to `null`. Full rules and error
+pointers: SPEC.md section 9.1.
 
 ## A customer's own file as the template
 

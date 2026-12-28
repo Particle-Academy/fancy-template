@@ -35,7 +35,7 @@ from ._limits import DEFAULT_LIMITS, Limits, limits_from
 from ._profile import Profile
 from ._renderer import Renderer
 from ._scanner import tokenize as _scan
-from ._screens import screen_order, screen_rules, screen_template
+from ._screens import screen_data, screen_order, screen_rules, screen_template
 
 __all__ = [
     "DEFAULT_LIMITS",
@@ -120,7 +120,7 @@ def _prepare(
     screen_rules(t if plain_template else None, options)
     plain_data, d = plain(data)
     if plain_template and isinstance(t, dict) and t.get("writer") == "fancy-screens":
-        d = screen_order(d)
+        d = screen_data(screen_order(d), t)
     if not plain_data:
         return {}, [{"path": "", "code": "DATA_TYPE"}]
     too_deep = first_too_deep(d, limits.depth)

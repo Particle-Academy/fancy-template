@@ -65,6 +65,109 @@ final class Screens
         return $value instanceof \stdClass && get_object_vars($value) !== [] && array_is_list(get_object_vars($value));
     }
 
+    private static function emptyObjectAlias(mixed $value): mixed
+    {
+        return $value === [] ? new \stdClass : $value;
+    }
+
+    /** Read aliases only at declared object positions in a fresh JSON tree. */
+    public static function value(mixed $value, mixed $declaration): mixed
+    {
+        $pending = [[&$value, $declaration]];
+        while ($pending !== []) {
+            $job = array_pop($pending);
+            $current = &$job[0];
+            $decl = $job[1];
+            if (! is_array($decl)) {
+                unset($current, $job);
+
+                continue;
+            }
+            if (($decl['type'] ?? null) === 'object') {
+                $current = self::emptyObjectAlias($current);
+                $properties = $decl['properties'] ?? null;
+                if (Json::isObject($current, true) && Json::isObject($properties, true)) {
+                    foreach (Json::members($properties) as $name => $child) {
+                        if ($current instanceof \stdClass) {
+                            $name = (string) $name;
+                            if (property_exists($current, $name)) {
+                                $pending[] = [&$current->{$name}, $child];
+                            }
+                        } elseif (array_key_exists($name, $current)) {
+                            $pending[] = [&$current[$name], $child];
+                        }
+                    }
+                }
+            } elseif (($decl['type'] ?? null) === 'array' && Json::isList($current) && is_array($decl['items'] ?? null)) {
+                foreach (array_keys($current) as $index) {
+                    $pending[] = [&$current[$index], $decl['items']];
+                }
+            }
+            unset($current, $job);
+        }
+
+        return $value;
+    }
+
+    public static function template(array $template): array
+    {
+        if (! array_key_exists('variables', $template)) {
+            return $template;
+        }
+        $template['variables'] = self::emptyObjectAlias($template['variables']);
+        if (! Json::isObject($template['variables'], true)) {
+            return $template;
+        }
+        $variables = &$template['variables'];
+        $pending = [];
+        foreach (array_keys(Json::members($variables)) as $name) {
+            if ($variables instanceof \stdClass) {
+                $pending[] = [&$variables->{(string) $name}];
+            } else {
+                $pending[] = [&$variables[$name]];
+            }
+        }
+        unset($variables);
+        while ($pending !== []) {
+            $job = array_pop($pending);
+            $decl = &$job[0];
+            if (! is_array($decl)) {
+                unset($decl, $job);
+
+                continue;
+            }
+            if (($decl['type'] ?? null) === 'object' && array_key_exists('properties', $decl)) {
+                $decl['properties'] = self::emptyObjectAlias($decl['properties']);
+                if (Json::isObject($decl['properties'], true)) {
+                    foreach (array_keys(Json::members($decl['properties'])) as $name) {
+                        if ($decl['properties'] instanceof \stdClass) {
+                            $pending[] = [&$decl['properties']->{(string) $name}];
+                        } else {
+                            $pending[] = [&$decl['properties'][$name]];
+                        }
+                    }
+                }
+            } elseif (($decl['type'] ?? null) === 'array' && is_array($decl['items'] ?? null)) {
+                $pending[] = [&$decl['items']];
+            }
+            foreach (['default', 'example'] as $key) {
+                if (array_key_exists($key, $decl)) {
+                    $decl[$key] = self::value($decl[$key], $decl);
+                }
+            }
+            unset($decl, $job);
+        }
+
+        return $template;
+    }
+
+    public static function data(mixed $value, array $template): mixed
+    {
+        $variables = $template['variables'] ?? null;
+
+        return self::value($value, ['type' => 'object', 'properties' => Json::isObject($variables, true) ? $variables : new \stdClass]);
+    }
+
     public function __construct(private readonly array $rules, mixed $document)
     {
         $this->walk($document, '/document', [], null, true, false, false, false, false);

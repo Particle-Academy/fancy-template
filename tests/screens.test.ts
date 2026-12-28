@@ -17,7 +17,7 @@ function kindLayout(value: unknown): unknown {
 
 describe("the shared screens contract", () => {
   it("runs exactly the authored inventory, with no missing, extra or skipped row", () => {
-    expect(inventory).toHaveLength(223);
+    expect(inventory).toHaveLength(249);
     expect(rows.map((row) => row.id)).toEqual(inventory);
     expect(rows.filter((row) => row.skip && Object.keys(row.skip).length)).toEqual([]);
   });

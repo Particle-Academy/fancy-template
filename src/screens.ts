@@ -1,6 +1,6 @@
 /** App-owned screen field rules and template-path policy, SPEC.md 9.1. */
 import { TemplateError } from "./errors";
-import { isObject, own, plain, pointer, setOwn, type Json } from "./json";
+import { isObject, own, plain, pointer, setOwn, type Json, type JsonObject } from "./json";
 import type { Options } from "./limits";
 import type { FieldRule } from "./profile";
 
@@ -35,8 +35,62 @@ export function screenOrder<T>(value: T): T {
 
 export function screenTemplate(template: unknown): ReturnType<typeof plain> {
   const result = plain(template);
-  if (result[0] && isObject(result[1]) && own(result[1], "writer") === "fancy-screens") return [true, screenOrder(result[1])];
+  if (result[0] && isObject(result[1]) && own(result[1], "writer") === "fancy-screens") return [true, screenDeclarations(screenOrder(result[1]))];
   return result;
+}
+
+function emptyObjectAlias(value: Json): Json {
+  return Array.isArray(value) && value.length === 0 ? {} : value;
+}
+
+/** Read only object-declared empty lists as objects, never literal document lists. */
+export function screenValue(value: Json, declaration: Json): Json {
+  const box: { value: Json } = { value };
+  type Job = { value: Json; declaration: Json; parent: JsonObject | Json[]; key: string };
+  const pending: Job[] = [{ value, declaration, parent: box, key: "value" }];
+  while (pending.length > 0) {
+    const job = pending.pop()!;
+    const decl = job.declaration;
+    if (!isObject(decl)) continue;
+    if (own(decl, "type") === "object") {
+      const object = emptyObjectAlias(job.value);
+      setOwn(job.parent as Record<string, unknown>, job.key, object);
+      const properties = own(decl, "properties");
+      if (isObject(object) && isObject(properties)) {
+        for (const [name, child] of Object.entries(properties)) {
+          if (Object.hasOwn(object, name)) pending.push({ value: own(object, name) as Json, declaration: child, parent: object, key: name });
+        }
+      }
+    } else if (own(decl, "type") === "array" && Array.isArray(job.value)) {
+      const items = own(decl, "items");
+      if (isObject(items)) job.value.forEach((member, index) => pending.push({ value: member, declaration: items, parent: job.value as Json[], key: String(index) }));
+    }
+  }
+  return box.value;
+}
+
+function screenDeclarations(template: JsonObject): JsonObject {
+  if (Object.hasOwn(template, "variables")) setOwn(template, "variables", emptyObjectAlias(own(template, "variables") as Json));
+  const variables = own(template, "variables");
+  const pending: Json[] = isObject(variables) ? Object.values(variables) : [];
+  while (pending.length > 0) {
+    const decl = pending.pop()!;
+    if (!isObject(decl)) continue;
+    if (own(decl, "type") === "object" && Object.hasOwn(decl, "properties")) {
+      setOwn(decl, "properties", emptyObjectAlias(own(decl, "properties") as Json));
+      const properties = own(decl, "properties");
+      if (isObject(properties)) for (const child of Object.values(properties)) pending.push(child);
+    } else if (own(decl, "type") === "array" && isObject(own(decl, "items"))) pending.push(own(decl, "items") as Json);
+    for (const key of ["default", "example"]) {
+      if (Object.hasOwn(decl, key)) setOwn(decl, key, screenValue(own(decl, key) as Json, decl));
+    }
+  }
+  return template;
+}
+
+export function screenData(value: Json, template: Json): Json {
+  const variables = isObject(template) ? own(template, "variables") : null;
+  return screenValue(value, { type: "object", properties: isObject(variables) ? variables : {} });
 }
 
 export function ambiguousScreenObject(value: unknown): boolean {

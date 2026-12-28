@@ -19,7 +19,7 @@ function screenRows(): array
 it('runs exactly the authored screens inventory, with no missing extra or skipped row', function (): void {
     $inventory = json_decode(file_get_contents(dirname(__DIR__, 2).'/tests/fixtures/screens-inventory.json'), true, flags: JSON_THROW_ON_ERROR);
     $rows = screenRows();
-    expect($inventory)->toHaveCount(223);
+    expect($inventory)->toHaveCount(249);
     expect(array_column($rows, 'id'))->toBe($inventory);
     expect(array_filter($rows, static fn (array $r): bool => ! empty($r['skip'])))->toBe([]);
 });
@@ -96,3 +96,33 @@ it('checks a real integer at the safe magnitude boundary', function (int $number
         expect($error->path)->toBe('/document/props/rows/0/0');
     }
 })->with([9007199254740991, 9007199254740992, -9007199254740992]);
+
+it('reads a plain empty PHP data array as an object', function (string $operation): void {
+    $document = ['type' => 'heading', 'children' => ['literal']];
+    $template = ['fancyTemplate' => 1, 'writer' => 'fancy-screens', 'variables' => [], 'document' => $document];
+    if ($operation === 'validateData') {
+        expect(Template::validateData($template, []))->toBe([]);
+    } elseif ($operation === 'preview') {
+        expect(Template::preview($template))->toBe($document);
+    } else {
+        expect(Template::render($template, []))->toBe($document);
+    }
+})->with(['render', 'preview', 'validateData']);
+
+it('reads an empty PHP object-variable array as an object through defaults', function (string $operation): void {
+    $declaration = ['type' => 'object', 'properties' => ['label' => ['type' => 'string', 'default' => 'ready']]];
+    if ($operation === 'preview') {
+        $declaration['example'] = [];
+    }
+    $template = ['fancyTemplate' => 1, 'writer' => 'fancy-screens', 'variables' => ['item' => $declaration],
+        'document' => ['type' => 'heading', 'children' => ['{{ item.label }}']]];
+    $options = ['screenFields' => ['heading' => [['path' => 'children.*', 'encode' => 'text']]]];
+    if ($operation === 'validateData') {
+        expect(Template::validateData($template, ['item' => []], $options))->toBe([]);
+    } else {
+        $result = $operation === 'preview'
+            ? Template::preview($template, $options)
+            : Template::render($template, ['item' => []], $options);
+        expect($result)->toBe(['type' => 'heading', 'children' => ['ready']]);
+    }
+})->with(['render', 'preview', 'validateData']);

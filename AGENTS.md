@@ -59,11 +59,17 @@ from fancy_template import inspect, validate_data, render
 ### Repeating things: `$each`, the `$value` splice, `$spread`
 
 For `fancy-screens`, pass an app-owned `screenFields` map in options to every
-call. It uses **Screens map order** (SPEC.md 9.1) and preserves `{}` versus `[]`.
+call. It uses **Screens map order** (SPEC.md 9.1). Literal `{}` and `[]` keep
+their kinds. Where an object is declared, `[]` is read as `{}`, including the
+data root, object properties/variables and defaults/examples. Empty `variables`
+and `properties` lists are maps too. Non-empty lists there are refused.
 Objects with exactly the non-empty keys `0` through `n-1` cannot be written:
 rename those keys or supply a list. PHP callers should use `stdClass` or
-`json_decode($json)` where object identity matters; an existing PHP list stays
-a list. Existing writers retain their current JSON conversion.
+`json_decode($json)` without `true`, or Laravel's object cast, for a stored
+template. Array casts have already erased JSON kinds. A literal document list
+stays a list. PHP `render()` returns an array for a non-empty root object or
+`stdClass` for an empty root; nested empty objects are `stdClass`, lists are
+arrays. Existing writers retain their current JSON conversion.
 
 Never store the map in the envelope. Without a matching component and exact
 field path, tokens are refused. Each nested schema node starts its own scope.
@@ -71,8 +77,9 @@ Use `text` or `markdown` for text, `value` for numeric/boolean/string chart data
 never `value` for schema children. Numeric strings stay strings, numeric zero
 is positive zero and values above the safe integer magnitude must be strings.
 Use `default:"-"` for absent ECharts measurements, not for nulls. For
-react-fancy's own charts, the app wrapper maps that sentinel to null. Filled
-markdown needs react-fancy 6.33.2 or later.
+react-fancy's own charts before 6.36.0 it becomes NaN; from 6.36.0 it is a missing
+value/gap with a development warning. The wrapper can still map it to null.
+Filled markdown needs react-fancy 6.33.2 or later.
 
 Unsafe names are checked on every key in the resolved path, including props
 data and `$value`/`$spread`: a wildcard never permits a URL, callback, HTML or

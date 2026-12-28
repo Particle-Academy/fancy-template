@@ -29,7 +29,7 @@ def _kind_layout(value: Any) -> Any:
 
 def test_screens_inventory_is_exact_and_has_no_skips() -> None:
     inventory = json.loads((REPO / "tests/fixtures/screens-inventory.json").read_text())
-    assert len(inventory) == 223
+    assert len(inventory) == 249
     assert [row["id"] for row in ROWS] == inventory
     assert not any(row.get("skip") for row in ROWS)
 

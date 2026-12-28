@@ -25,7 +25,7 @@ import { limitsFrom, type Limits, type Options } from "./limits";
 import { Profile } from "./profile";
 import { Renderer } from "./renderer";
 import { tokenize as scan, type Part } from "./scanner";
-import { screenOrder, screenRules, screenTemplate } from "./screens";
+import { screenData, screenOrder, screenRules, screenTemplate } from "./screens";
 
 export { TemplateError, type DataError, type Issue } from "./errors";
 export { DEFAULT_LIMITS, type Limits, type Options } from "./limits";
@@ -112,7 +112,7 @@ function prepare(template: unknown, data: unknown, limits: Limits, options?: Opt
   const [plainTemplate, t] = screenTemplate(template);
   screenRules(plainTemplate ? t : null, options);
   const [plainData, rawData] = plain(data);
-  const d = plainTemplate && isObject(t) && own(t, "writer") === "fancy-screens" ? screenOrder(rawData) : rawData;
+  const d = plainTemplate && isObject(t) && own(t, "writer") === "fancy-screens" ? screenData(screenOrder(rawData), t) : rawData;
   if (!plainData) return [{}, [{ path: "", code: "DATA_TYPE" }]];
   const tooDeep = firstTooDeep(d as Json, limits.depth);
   if (tooDeep !== null) return [{}, [{ path: tooDeep, code: "DATA_TOO_DEEP" }]];

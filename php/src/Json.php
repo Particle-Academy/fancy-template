@@ -58,7 +58,9 @@ final class Json
             if ($detectScreens || $screenData) {
                 $objects = json_decode($json, false, 4096, JSON_THROW_ON_ERROR);
                 if ($screenData || ($objects instanceof \stdClass && ($objects->writer ?? null) === 'fancy-screens')) {
-                    return [true, Screens::order($objects)];
+                    $ordered = Screens::order($objects);
+
+                    return [true, $screenData ? $ordered : Screens::template($ordered)];
                 }
             }
 
