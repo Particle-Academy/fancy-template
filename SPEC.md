@@ -511,8 +511,10 @@ an ordered list of `{ path, encode }` rules:
   are checked whenever `inspect`, `validateData`, `preview` or `render` selects
   the `fancy-screens` writer, before inspecting the document or validating data.
   Other writers ignore `screenFields`, even malformed values, so their existing
-  behaviour does not change. No data value is in the error. The first invalid
-  entry is reported in the app's map order, then its rule-list order.
+  behaviour does not change. No data value is in the error. All component
+  names are checked first: any refused name is `OPTION_FIELDS` at
+  `/screenFields`, whatever its position. Only then is the first invalid
+  entry reported in the app's map order, then its rule-list order.
 - No list (or an empty map) authorizes no fields. A component with no list or
   a field with no matching rule refuses its tokens as `TOKEN_FORBIDDEN_FIELD`.
   Literal token-free data is preserved. The rule is applied on each public
