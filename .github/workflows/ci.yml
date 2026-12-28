@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  FANCY_TEMPLATE_SCREENS_ROOT: ${{ github.workspace }}/.screens-conformance
-
 # The same polyglot shape as fancy-expr: one spec, three implementations, one
 # required job per language -- plus a fourth that runs all three legs on the
 # same rows and compares their output byte for byte. A language whose suite does
@@ -107,16 +104,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check out the reviewed screens fixtures
-        uses: actions/checkout@v7
-        with:
-          repository: Particle-Academy/fancy-conformance
-          ref: 2db9ad7dd60eed8efef189bf63d2578e23d36e62
-          path: .screens-conformance
-          persist-credentials: false
-
-      # A missing toolchain is a FAILURE, not a skip, so PHP is installed here
-      # rather than detected.
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -146,14 +133,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check out the reviewed screens fixtures
-        uses: actions/checkout@v7
-        with:
-          repository: Particle-Academy/fancy-conformance
-          ref: 2db9ad7dd60eed8efef189bf63d2578e23d36e62
-          path: .screens-conformance
-          persist-credentials: false
-
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -181,18 +160,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check out the reviewed screens fixtures
-        uses: actions/checkout@v7
-        with:
-          repository: Particle-Academy/fancy-conformance
-          ref: 2db9ad7dd60eed8efef189bf63d2578e23d36e62
-          path: .screens-conformance
-          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
-      # The shared fixtures and their Python loader, never on PyPI, at the TAG
+      # The shared fixtures and their Python loader at the TAG
       # python/tests/test_conformance.py pins (PINNED_SUITE_VERSION). With no
       # `ref`, every fixture release could turn this job red for a reason no
       # commit here caused. A test fails if this ref and the pin disagree.
@@ -200,7 +172,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: Particle-Academy/fancy-conformance
-          ref: v0.72.0
+          ref: v0.73.0
           path: .fancy-conformance
           persist-credentials: false
 
@@ -254,19 +226,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check out the reviewed screens fixtures
-        uses: actions/checkout@v7
-        with:
-          repository: Particle-Academy/fancy-conformance
-          ref: 2db9ad7dd60eed8efef189bf63d2578e23d36e62
-          path: .screens-conformance
-          persist-credentials: false
-
       - name: Check out fancy-conformance
         uses: actions/checkout@v7
         with:
           repository: Particle-Academy/fancy-conformance
-          ref: v0.72.0
+          ref: v0.73.0
           path: .fancy-conformance
           persist-credentials: false
 

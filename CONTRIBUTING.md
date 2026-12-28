@@ -117,10 +117,10 @@ python -I scripts/sabotage.py [php|ts|py|expr]
 Never read a suite's verdict through a pipe; the harnesses write to files and
 check exit codes.
 
-**Pins.** fancy-conformance is 0.72.0 in all three legs and every one asserts
-it: composer.json's EXACT require-dev, package.json's `^0.72.0` plus the
+**Pins.** fancy-conformance is 0.73.0 in all three legs and every one asserts
+it: composer.json's EXACT require-dev, package.json's `^0.73.0` plus the
 committed package-lock.json, `PINNED_SUITE_VERSION` in each conformance test,
-and the CI checkout `ref: v0.72.0` (a Python test reads ci.yml). fancy-expr takes
+and the CI checkout `ref: v0.73.0` (a Python test reads ci.yml). fancy-expr takes
 `>=0.2.0 <2.0` everywhere; CI's Python job installs it from the `v0.2.0` tag
 because it is not on PyPI yet. `fine-print` is an exact PHP require-dev pin.
 
@@ -136,12 +136,14 @@ against fixtures that are not published yet, copy that checkout's `suites/` and
 `node_modules/@particle-academy/fancy-conformance/`. `composer install` /
 `npm ci` put the pinned release back.
 
-The new `template/screens` rows are unreleased. Keep the existing 0.72.0 pins
-unchanged: set `FANCY_TEMPLATE_SCREENS_ROOT` to a local fancy-conformance checkout
-containing this suite (or put that checkout beside this repository). The three
-screens tests compare its exact ids with `tests/fixtures/screens-inventory.json`;
-a missing, extra or skipped row fails. CI checks out the reviewed fixture
-commit separately. Guard sabotages stay in `scripts/sabotage.py`.
+The `template/screens` rows ship in the same installed 0.73.0 fixture set as
+all other template suites. The three screens tests retain the exact 249-row
+inventory. An optional `FANCY_TEMPLATE_SCREENS_ROOT` points only screens cases
+at a local review checkout; CI does not set it or need a separate checkout.
+PHP preserves the wire objects from the installed package before comparing
+values and their ordered container kinds.
+
+`scripts/sabotage.py`.
 
 `scripts/sabotage.py` and `parity.php --writers` read the envelope's sibling
 checkouts (`repos/fancy-expr`, the nine writer repos), so they run from inside

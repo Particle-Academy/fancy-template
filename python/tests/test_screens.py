@@ -15,7 +15,7 @@ from fancy_template import TemplateError, inspect, preview, render, validate_dat
 from template_runner import run_template_case
 
 REPO = Path(__file__).resolve().parents[2]
-FIXTURES = Path(os.environ.get("FANCY_TEMPLATE_SCREENS_ROOT", REPO.parent / "fancy-conformance"))
+FIXTURES = os.environ.get("FANCY_TEMPLATE_SCREENS_ROOT") or None
 ROWS = cases("template/screens", root=FIXTURES)
 
 

@@ -11,5 +11,3 @@ __pycache__/
 .pytest_cache/
 .venv/
 scripts/.sabotage.log
-
-/.screens-conformance/

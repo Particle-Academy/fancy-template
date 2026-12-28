@@ -48,9 +48,8 @@ Issues = "https://github.com/Particle-Academy/fancy-template/issues"
 Source = "https://github.com/Particle-Academy/fancy-template"
 
 [dependency-groups]
-# `fancy-conformance` is deliberately NOT a requirement: it is never published to
-# PyPI. pytest's `pythonpath` below finds it beside this repository in the .agi
-# envelope; CI puts its checkout of the pinned tag on PYTHONPATH.
+# Install the pinned fancy-conformance test loader, or put the exact released
+# tag on PYTHONPATH as CI does. It is not a runtime dependency.
 test = ["pytest>=8.0"]
 lint = ["ruff>=0.16"]
 typecheck = ["mypy>=1.11"]
@@ -75,13 +74,11 @@ include = ["/src", "/tests", "/README.md", "/pyproject.toml", "/LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# `pythonpath` so the suite runs on a bare checkout with nothing but pytest.
-# `../../fancy-conformance/python/src` is the shared fixture loader and
-# `../../fancy-expr/python/src` the first-party expression engine, both from the
-# checkouts beside this repository in the .agi envelope (paths relative to this
-# python/ directory). CI has no such siblings and sets PYTHONPATH to its own
-# checkouts of the pinned tags instead.
-pythonpath = ["src", "tests", "../../fancy-conformance/python/src", "../../fancy-expr/python/src"]
+# Local implementation and test helpers are importable from a source checkout.
+# The first-party expression engine can come from the sibling checkout.
+# The shared fixture loader comes from the installed pinned release or CI's
+# exact tag on PYTHONPATH, so a stale sibling cannot replace the release.
+pythonpath = ["src", "tests", "../../fancy-expr/python/src"]
 addopts = "--import-mode=importlib -ra"
 filterwarnings = ["error"]
 

@@ -11,7 +11,7 @@ require_once __DIR__.'/screens-fixtures.php';
 
 function screenRows(): array
 {
-    $root = getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: dirname(__DIR__, 3).'/fancy-conformance';
+    $root = getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: null;
 
     return screensFixtureCases($root);
 }

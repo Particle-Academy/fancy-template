@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { deepEquals, loadSuiteFrom } from "@particle-academy/fancy-conformance";
+import { deepEquals, loadSuite, loadSuiteFrom } from "@particle-academy/fancy-conformance";
 import { inspect, preview, render, TemplateError, validateData } from "../src/index";
 import { runTemplateCase, type TemplateCase } from "./runner";
 import inventory from "./fixtures/screens-inventory.json" with { type: "json" };
 
 const environment = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
-const sibling = decodeURIComponent(new URL("../../fancy-conformance", import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:\/)/, "");
-const root = environment.FANCY_TEMPLATE_SCREENS_ROOT ?? sibling;
-const rows = loadSuiteFrom(root, "template/screens").cases as unknown as TemplateCase[];
+const root = environment.FANCY_TEMPLATE_SCREENS_ROOT;
+const rows = (root ? loadSuiteFrom(root, "template/screens") : loadSuite("template/screens")).cases as unknown as TemplateCase[];
 
 function kindLayout(value: unknown): unknown {
   if (Array.isArray(value)) return ["list", value.map(kindLayout)];

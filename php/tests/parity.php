@@ -111,7 +111,7 @@ $expected = readLines("{$tmp}/expected.txt");
 $php = [];
 foreach ($suites as $suite) {
     $cases = $suite === 'template/screens'
-        ? screensFixtureCases(getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: dirname($root).'/fancy-conformance')
+        ? screensFixtureCases(getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: null)
         : Conformance::cases($suite);
     foreach ($cases as $case) {
         try {

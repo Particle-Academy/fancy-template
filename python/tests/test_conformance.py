@@ -24,7 +24,7 @@ from template_runner import run_template_case
 # version (package.json's range + the committed lockfile; composer.json's exact
 # require-dev). Move all of them together, and only after re-running the tables in
 # every runtime; the tests below fail otherwise.
-PINNED_SUITE_VERSION = "0.72.0"
+PINNED_SUITE_VERSION = "0.73.0"
 
 SUITES = (
     "template/tokenize",
@@ -108,13 +108,9 @@ def test_ci_checks_out_the_fixture_tag_this_suite_pins() -> None:
     refs = _checkout_refs(workflow, "Particle-Academy/fancy-conformance")
     # Vacuity guard: a parser that matched nothing would satisfy the comparison.
     assert refs, "ci.yml does not check out Particle-Academy/fancy-conformance"
-    screens = json.loads((REPO / "tests/fixtures/screens-source.json").read_text(encoding="utf-8"))["commit"]
-    assert re.fullmatch(r"[0-9a-f]{40}", screens)
-    # Two released loader checkouts remain pinned; four extra checkouts supply
-    # only the reviewed unreleased screens rows. No other ref is permitted.
-    assert refs.count(f"v{PINNED_SUITE_VERSION}") == 2
-    assert refs.count(screens) == 4
-    assert len(refs) == 6
+    assert refs == [f"v{PINNED_SUITE_VERSION}"] * 2
+    assert ".screens-conformance" not in workflow
+    assert "FANCY_TEMPLATE_SCREENS_ROOT" not in workflow
 
 
 def test_ci_checks_out_fancy_expr_at_a_tag_never_main() -> None:

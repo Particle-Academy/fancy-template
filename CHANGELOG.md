@@ -17,6 +17,8 @@ version number is not a compatibility promise until 1.0.
   refused. Numbers above the safe integer magnitude must be strings, and
   `value` normalizes numeric zero to positive zero. Existing writers ignore
   this option. Filled markdown requires react-fancy 6.33.2 or later.
+  All three legs run the 249 screens rows from released fancy-conformance
+  0.73.0 alongside the existing template suites; CI needs no separate fixtures.
   Screens uses JavaScript-compatible map order and preserves literal JSON kinds.
   In declared object contexts an empty list is read as an empty object, including
   defaults/examples, the data root and empty variables/properties maps. Non-empty

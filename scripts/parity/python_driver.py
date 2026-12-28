@@ -30,7 +30,6 @@ ENVELOPE_REPOS = ROOT.parent
 _extra = [p for p in os.environ.get("FANCY_PARITY_PATH", "").split(os.pathsep) if p]
 for extra in (
     *_extra,
-    ENVELOPE_REPOS / "fancy-conformance" / "python" / "src",
     ENVELOPE_REPOS / "fancy-expr" / "python" / "src",
     ROOT / "python" / "src",
     ROOT / "python" / "tests",
@@ -108,7 +107,9 @@ def main() -> int:
 
     lines, expected = [], []
     for suite in SUITES:
-        fixture_root = Path(os.environ.get("FANCY_TEMPLATE_SCREENS_ROOT", ENVELOPE_REPOS / "fancy-conformance")) if suite == "template/screens" else None
+        fixture_root = None
+        if suite == "template/screens":
+            fixture_root = os.environ.get("FANCY_TEMPLATE_SCREENS_ROOT") or None
         for case in cases(suite, root=fixture_root):
             try:
                 result = canon(run_template_case(case))

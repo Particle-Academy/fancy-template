@@ -83,7 +83,8 @@ const renderDir = args.includes("--render") ? args[args.indexOf("--render") + 1]
 
 const lines = [];
 for (const suite of SUITES) {
-  const loaded = suite === "template/screens" ? loadSuiteFrom(process.env.FANCY_TEMPLATE_SCREENS_ROOT ?? path.join(ROOT, "../fancy-conformance"), suite) : loadSuite(suite);
+  const override = suite === "template/screens" ? process.env.FANCY_TEMPLATE_SCREENS_ROOT : undefined;
+  const loaded = override ? loadSuiteFrom(override, suite) : loadSuite(suite);
   for (const c of loaded.cases) {
     let result;
     try {
