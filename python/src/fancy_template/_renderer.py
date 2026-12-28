@@ -23,6 +23,7 @@ from ._json import image_type, is_number, pointer, utf8_length
 from ._limits import Limits
 from ._profile import Profile
 from ._scanner import LOOP_HEADS, is_digits, path_only, tokenize
+from ._screens import screen_number
 
 # A writer's band field, the grammar last-word's Schema::FIELD_TOKEN and
 # fine-print's share. Run over a VALUE, never over template text; a value holding
@@ -94,6 +95,9 @@ class Renderer:
                 self._count(out)
             return out
         if not isinstance(value, (dict, list)):
+            field = self.profile.field(segments, path)
+            if is_number(value) and field is not None and field["encode"] == "value":
+                value = screen_number(value, path)
             self._count(value)
             return value
         self._count(None)
@@ -226,8 +230,9 @@ class Renderer:
         if "{{" not in text:
             return text
 
-        field = self.profile.field(segments)
-        assert field is not None
+        field = self.profile.field(segments, path)
+        if field is None:
+            raise TemplateError(self.profile.token_error(path), path)
         parts = tokenize(text, self.limits.token_length)
         escape = self._escaper(field, parent)
         out = ""
@@ -244,6 +249,12 @@ class Renderer:
                     value = apply_filter(filt, value)
                 if value is ABSENT:
                     raise TemplateError("TEMPLATE_MISSING", "")
+                if field["encode"] == "value" and len(parts) == 1:
+                    if is_number(value):
+                        return screen_number(value, path)
+                    if isinstance(value, (str, bool)):
+                        return value
+                    raise TemplateError("TEMPLATE_NOT_SCALAR", "")
                 if field["encode"] == "image":
                     if image_type(value) not in field["mime"]:
                         raise TemplateError("VALUE_IMAGE_TYPE", "")

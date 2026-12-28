@@ -12,7 +12,7 @@ from typing import Any
 from fancy_template import TemplateError, inspect, preview, render, tokenize, validate_data
 
 
-def run_template_case(case: dict[str, Any]) -> dict[str, Any]:
+def _run_template_case(case: dict[str, Any]) -> dict[str, Any]:
     given = case["input"]
     options = given.get("options") or {}
     fn = case["fn"]
@@ -39,3 +39,12 @@ def run_template_case(case: dict[str, Any]) -> dict[str, Any]:
             "issues": [{"code": i["code"], "path": i["path"]} for i in inspect(given["template"], options)["issues"]]
         }
     raise ValueError(f"unknown fn {fn!r}")
+
+
+def run_template_case(case: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return _run_template_case(case)
+    except TemplateError as error:
+        if error.code != "OPTION_FIELDS":
+            raise
+        return {"ok": False, "code": error.code, "path": error.path}

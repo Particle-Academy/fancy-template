@@ -6,6 +6,7 @@ import { firstTooDeep, imageType, isObject, own, pointer, stringBytes, type Json
 import type { Limits } from "./limits";
 import { Profile } from "./profile";
 import { countTokens, isName, LOOP_HEADS, pathOnly, tokenize, type Part, type TokenPart } from "./scanner";
+import type { ScreenRules } from "./screens";
 
 /**
  * Everything that can be known about a template without data (SPEC.md
@@ -90,10 +91,10 @@ export class Inspector {
   private readonly variables = new Map<string, Json>();
   private profile: Profile | null = null;
 
-  private constructor(private readonly limits: Limits) {}
+  private constructor(private readonly limits: Limits, private readonly screenRules?: ScreenRules) {}
 
-  static run(template: Json, limits: Limits): Issue[] {
-    const self = new Inspector(limits);
+  static run(template: Json, limits: Limits, rules?: ScreenRules): Issue[] {
+    const self = new Inspector(limits, rules);
     self.inspect(template);
     return self.issues;
   }
@@ -136,7 +137,7 @@ export class Inspector {
           if (value !== 1) this.issue("TEMPLATE_VERSION", at);
           break;
         case "writer":
-          this.profile = Profile.for(value);
+          this.profile = Profile.for(value, this.screenRules, own(template, "document"));
           if (this.profile === null) this.issue("TEMPLATE_WRITER", at);
           break;
         case "description":
@@ -221,6 +222,8 @@ export class Inspector {
       if (key.startsWith("$")) continue;
       const at = pointer(path, key);
       if (key.includes("{{")) this.issue("TOKEN_IN_KEY", at);
+      const problem = this.profile?.issue(at);
+      if (problem) this.issue(problem, at);
       this.walk(value[key]!, at, [...segments, key], frames, directiveDepth, false);
     }
   }
@@ -376,7 +379,7 @@ export class Inspector {
     }
 
     const tokens = parts.filter((p): p is TokenPart => !("text" in p));
-    const field = this.profile!.field(segments);
+    const field = this.profile!.field(segments, path);
 
     if (tokens.length === 0) {
       if (field?.encode === "image" && !(field.mime ?? []).includes(imageType(value) ?? "")) {
@@ -385,7 +388,7 @@ export class Inspector {
       return;
     }
     if (field === null) {
-      this.issue("TOKEN_FORBIDDEN_FIELD", path);
+      this.issue(this.profile!.tokenError(path), path);
       return;
     }
 

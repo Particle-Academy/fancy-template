@@ -8,6 +8,16 @@ version number is not a compatibility promise until 1.0.
 
 ## [Unreleased]
 
+### Added
+
+- Nothing to do for existing users. The new `fancy-screens` writer fills plain
+  schema trees in PHP, TypeScript and Python, with no new dependency. Apps opt
+  in by passing `screenFields` in call options. Listed text/markdown fields and
+  typed chart values are supported; unsafe keys and repeated schema ids are
+  refused. Numbers above the safe integer magnitude must be strings, and
+  `value` normalizes numeric zero to positive zero. Existing writers ignore
+  this option. Filled markdown requires react-fancy 6.33.2 or later.
+
 ### Security
 
 - Patch the Vite development dependency tree for GHSA-p4f5-76q4-ffq7; dev-server only; the published package is unchanged.

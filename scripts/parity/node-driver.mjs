@@ -19,15 +19,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadSuite } from "@particle-academy/fancy-conformance";
+import { loadSuite, loadSuiteFrom } from "@particle-academy/fancy-conformance";
 import { inspect, preview, render, TemplateError, tokenize, validateData } from "../../dist/index.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-export const SUITES = ["template/tokenize", "template/resolve", "template/filters", "template/directives", "template/limits", "template/profiles", "template/inspect"];
+export const SUITES = ["template/tokenize", "template/resolve", "template/filters", "template/directives", "template/limits", "template/profiles", "template/inspect", "template/screens"];
 
 function runCase(c) {
   const input = c.input;
   const options = input.options ?? {};
+  try {
   switch (c.fn) {
     case "tokenize":
       try {
@@ -51,6 +52,10 @@ function runCase(c) {
       return { issues: inspect(input.template, options).issues.map((i) => ({ code: i.code, path: i.path })) };
     default:
       throw new Error(`unknown fn ${c.fn}`);
+  }
+  } catch (error) {
+    if (error instanceof TemplateError && error.code === "OPTION_FIELDS") return { ok: false, code: error.code, path: error.path };
+    throw error;
   }
 }
 
@@ -78,7 +83,8 @@ const renderDir = args.includes("--render") ? args[args.indexOf("--render") + 1]
 
 const lines = [];
 for (const suite of SUITES) {
-  for (const c of loadSuite(suite).cases) {
+  const loaded = suite === "template/screens" ? loadSuiteFrom(process.env.FANCY_TEMPLATE_SCREENS_ROOT ?? path.join(ROOT, "../fancy-conformance"), suite) : loadSuite(suite);
+  for (const c of loaded.cases) {
     let result;
     try {
       result = canon(runCase(c));

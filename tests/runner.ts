@@ -19,6 +19,7 @@ export function runTemplateCase(c: TemplateCase): unknown {
   const input = c.input;
   const options = (input.options ?? {}) as Parameters<typeof render>[2];
 
+  try {
   switch (c.fn) {
     case "tokenize":
       try {
@@ -40,5 +41,11 @@ export function runTemplateCase(c: TemplateCase): unknown {
       return { errors: validateData(input.template, input.data, options) };
     case "inspect":
       return { issues: inspect(input.template, options).issues.map((i) => ({ code: i.code, path: i.path })) };
+  }
+  } catch (error) {
+    if (error instanceof TemplateError && error.code === "OPTION_FIELDS") {
+      return { ok: false, code: error.code, path: error.path };
+    }
+    throw error;
   }
 }

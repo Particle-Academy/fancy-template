@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  FANCY_TEMPLATE_SCREENS_ROOT: ${{ github.workspace }}/.screens-conformance
+
 # The same polyglot shape as fancy-expr: one spec, three implementations, one
 # required job per language -- plus a fourth that runs all three legs on the
 # same rows and compares their output byte for byte. A language whose suite does
@@ -104,6 +107,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check out the reviewed screens fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: Particle-Academy/fancy-conformance
+          ref: 61b608ecc7f08376ab2a9163888f57933aa6f8df
+          path: .screens-conformance
+          persist-credentials: false
+
       # A missing toolchain is a FAILURE, not a skip, so PHP is installed here
       # rather than detected.
       - uses: shivammathur/setup-php@v2
@@ -135,6 +146,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check out the reviewed screens fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: Particle-Academy/fancy-conformance
+          ref: 61b608ecc7f08376ab2a9163888f57933aa6f8df
+          path: .screens-conformance
+          persist-credentials: false
+
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -161,6 +180,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check out the reviewed screens fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: Particle-Academy/fancy-conformance
+          ref: 61b608ecc7f08376ab2a9163888f57933aa6f8df
+          path: .screens-conformance
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -226,6 +253,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check out the reviewed screens fixtures
+        uses: actions/checkout@v7
+        with:
+          repository: Particle-Academy/fancy-conformance
+          ref: 61b608ecc7f08376ab2a9163888f57933aa6f8df
+          path: .screens-conformance
+          persist-credentials: false
 
       - name: Check out fancy-conformance
         uses: actions/checkout@v7

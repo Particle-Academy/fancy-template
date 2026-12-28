@@ -43,7 +43,7 @@ import { inspect, validateData, render } from "@particle-academy/fancy-template"
 from fancy_template import inspect, validate_data, render
 ```
 
-- A template is `{ "fancyTemplate": 1, "writer": "fine-print" | "last-word" | "dark-slide" | "holy-sheet", "variables": {...}, "document": {...} }`.
+- A template is `{ "fancyTemplate": 1, "writer": "fine-print" | "last-word" | "dark-slide" | "holy-sheet" | "fancy-screens", "variables": {...}, "document": {...} }`.
   The full format is `SPEC.md`, which ships in the npm package.
 - `render` returns a plain writer document. Pass it through that writer's own
   `validate` / `write` (for example `\FinePrint\Agent::toBytes($doc)`).
@@ -57,6 +57,24 @@ from fancy_template import inspect, validate_data, render
   repo.
 
 ### Repeating things: `$each`, the `$value` splice, `$spread`
+
+For `fancy-screens`, pass an app-owned `screenFields` map in options to every
+call; never store it in the envelope. Without a matching component and exact
+field path, tokens are refused. Each nested schema node starts its own scope.
+Use `text` or `markdown` for text, `value` for numeric/boolean/string chart data;
+never `value` for schema children. Numeric strings stay strings, numeric zero
+is positive zero and values above the safe integer magnitude must be strings.
+Use `default:"-"` for absent ECharts measurements, not for nulls. For
+react-fancy's own charts, the app wrapper maps that sentinel to null. Filled
+markdown needs react-fancy 6.33.2 or later.
+
+Unsafe names are checked on every key in the resolved path, including props
+data and `$value`/`$spread`: a wildcard never permits a URL, callback, HTML or
+style prop from the refused list in SPEC.md 9.1. Rename a column reported as
+`TOKEN_UNSAFE_FIELD`; do not widen the list to work around it. `url` is an
+ordinary key, so do not list it for a component that opens it. Literal ids on
+repeated schema nodes or their descendants are `DIRECTIVE_DUPLICATE_ID`;
+props data ids are ordinary columns. Node ids and types never accept tokens.
 
 | you want to repeat | write |
 |---|---|

@@ -25,12 +25,14 @@ import { limitsFrom, type Limits, type Options } from "./limits";
 import { Profile } from "./profile";
 import { Renderer } from "./renderer";
 import { tokenize as scan, type Part } from "./scanner";
+import { screenRules } from "./screens";
 
 export { TemplateError, type DataError, type Issue } from "./errors";
 export { DEFAULT_LIMITS, type Limits, type Options } from "./limits";
 export { FileTemplatesNotImplementedError, inspectFile, renderFile, type FileOptions } from "./files";
 export type { Filter, Part, TextPart, TokenPart } from "./scanner";
 export type { Json, JsonObject } from "./json";
+export type { ScreenField, ScreenFields } from "./screens";
 
 export interface InspectResult {
   ok: boolean;
@@ -40,7 +42,8 @@ export interface InspectResult {
 export function inspect(template: unknown, options?: Options): InspectResult {
   const limits = limitsFrom(options);
   const [isPlain, value] = plain(template);
-  const issues = isPlain ? Inspector.run(value, limits) : [{ code: "TEMPLATE_SHAPE", path: "" }];
+  const rules = screenRules(isPlain ? value : null, options);
+  const issues = isPlain ? Inspector.run(value, limits, rules) : [{ code: "TEMPLATE_SHAPE", path: "" }];
   return { ok: issues.length === 0, issues };
 }
 
@@ -49,7 +52,7 @@ export function inspect(template: unknown, options?: Options): InspectResult {
  * passes inspect; declarations that do not are skipped, not guessed at.
  */
 export function validateData(template: unknown, data: unknown, options?: Options): DataError[] {
-  return prepare(template, data, limitsFrom(options))[1];
+  return prepare(template, data, limitsFrom(options), options)[1];
 }
 
 /**
@@ -60,7 +63,8 @@ export function render(template: unknown, data: unknown, options?: Options): Jso
   const limits = limitsFrom(options);
   const [isPlain, value] = plain(template);
   if (!isPlain || !isObject(value)) throw new TemplateError("TEMPLATE_SHAPE", "");
-  const issues = Inspector.run(value, limits);
+  const rules = screenRules(value, options);
+  const issues = Inspector.run(value, limits, rules);
   if (issues.length > 0) {
     const first = issues[0]!;
     throw new TemplateError(first.code, first.path, first.variable);
@@ -73,7 +77,7 @@ export function render(template: unknown, data: unknown, options?: Options): Jso
     own(value, "document") as JsonObject,
     defaulted,
     declaredVariables(value),
-    Profile.for(own(value, "writer"))!,
+    Profile.for(own(value, "writer"), rules, own(value, "document"))!,
     limits,
   );
 }
@@ -86,6 +90,7 @@ export function render(template: unknown, data: unknown, options?: Options): Jso
 export function preview(template: unknown, options?: Options): JsonObject {
   const data: Record<string, unknown> = {};
   const [isPlain, value] = plain(template);
+  screenRules(isPlain ? value : null, options);
   const variables = isPlain && isObject(value) ? own(value, "variables") : undefined;
   if (isObject(variables)) {
     for (const [name, decl] of Object.entries(variables)) {
@@ -103,8 +108,9 @@ export function tokenize(text: string, options?: Options): Part[] {
 }
 
 /** Reduce data to plain JSON, bound its depth, apply defaults, validate. */
-function prepare(template: unknown, data: unknown, limits: Limits): [JsonObject, DataError[]] {
+function prepare(template: unknown, data: unknown, limits: Limits, options?: Options): [JsonObject, DataError[]] {
   const [plainTemplate, t] = plain(template);
+  screenRules(plainTemplate ? t : null, options);
   const [plainData, d] = plain(data);
   if (!plainData) return [{}, [{ path: "", code: "DATA_TYPE" }]];
   const tooDeep = firstTooDeep(d as Json, limits.depth);

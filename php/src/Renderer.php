@@ -115,6 +115,9 @@ final class Renderer
             return $out;
         }
         if (! is_array($value)) {
+            if ((is_int($value) || is_float($value)) && ($this->profile->field($segments, $path)['encode'] ?? null) === 'value') {
+                $value = Screens::number($value, $path);
+            }
             $this->count($value);
 
             return $value;
@@ -341,7 +344,10 @@ final class Renderer
             return $text;
         }
 
-        $field = $this->profile->field($segments);
+        $field = $this->profile->field($segments, $path);
+        if ($field === null) {
+            throw new TemplateError($this->profile->tokenError($path), $path);
+        }
         $parts = Scanner::tokenize($text, $this->limits->tokenLength);
         $format = $field['encode'] === 'markdown' ? 'markdown' : ($field['encode'] === 'markup' ? ($parent['format'] ?? null) : null);
         $out = '';
@@ -361,6 +367,15 @@ final class Renderer
                 }
                 if ($value === Absent::Value) {
                     throw new TemplateError('TEMPLATE_MISSING', '');
+                }
+                if ($field['encode'] === 'value' && count($parts) === 1) {
+                    if (is_int($value) || is_float($value)) {
+                        return Screens::number($value, $path);
+                    }
+                    if (is_string($value) || is_bool($value)) {
+                        return $value;
+                    }
+                    throw new TemplateError('TEMPLATE_NOT_SCALAR', '');
                 }
                 if ($field['encode'] === 'image') {
                     $type = Json::imageType($value);

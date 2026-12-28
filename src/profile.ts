@@ -2,6 +2,8 @@ import DARK_SLIDE from "../profiles/dark-slide.json" with { type: "json" };
 import FINE_PRINT from "../profiles/fine-print.json" with { type: "json" };
 import HOLY_SHEET from "../profiles/holy-sheet.json" with { type: "json" };
 import LAST_WORD from "../profiles/last-word.json" with { type: "json" };
+import type { Json } from "./json";
+import { Screens, type ScreenRules } from "./screens";
 
 /**
  * A writer profile (SPEC.md section 9): which string fields may hold tokens and
@@ -13,7 +15,7 @@ import LAST_WORD from "../profiles/last-word.json" with { type: "json" };
  * gaining a new field (a link, a font, a URL) is closed to data by default.
  */
 
-export type Encoding = "text" | "band" | "markup" | "markdown" | "cell" | "image";
+export type Encoding = "text" | "band" | "markup" | "markdown" | "cell" | "image" | "value";
 
 /** The encodings this implementation has built. A profile needing any other is not offered. */
 export const IMPLEMENTED_ENCODINGS: readonly string[] = ["text", "band", "markup", "markdown", "cell", "image"];
@@ -42,10 +44,12 @@ export class Profile {
   private constructor(
     readonly writer: string,
     private readonly fields: readonly (FieldRule & { pattern: string[] })[],
+    private readonly screens: Screens | null = null,
   ) {}
 
   /** The profile for a writer, or null when unknown or not implemented here. */
-  static for(writer: unknown): Profile | null {
+  static for(writer: unknown, rules?: ScreenRules, document: Json = null): Profile | null {
+    if (writer === "fancy-screens") return new Profile(writer, [], new Screens(rules ?? new Map(), document));
     if (typeof writer !== "string" || !/^[a-z][a-z-]*$/.test(writer) || !Object.hasOwn(SOURCES, writer)) return null;
     const cached = Profile.cache.get(writer);
     if (cached !== undefined) return cached;
@@ -60,12 +64,16 @@ export class Profile {
   }
 
   /** The field rule for a string at `segments` inside `document`, or null. First match wins. */
-  field(segments: readonly string[]): FieldRule | null {
+  field(segments: readonly string[], path = ""): FieldRule | null {
+    if (this.screens !== null) return this.screens.field(path);
     for (const f of this.fields) {
       if (matches(f.pattern, 0, segments, 0)) return f;
     }
     return null;
   }
+
+  tokenError(path: string): string { return this.screens?.tokenError(path) ?? "TOKEN_FORBIDDEN_FIELD"; }
+  issue(path: string): string | null { return this.screens?.issue(path) ?? null; }
 }
 
 /** Glob match: `*` is one segment, `**` zero or more. Patterns come from this package, never from a template. */

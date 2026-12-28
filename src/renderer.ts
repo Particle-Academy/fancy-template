@@ -7,6 +7,7 @@ import { hasOwn, imageType, isObject, own, pointer, setOwn, utf8Length, type Jso
 import type { Limits } from "./limits";
 import type { FieldRule, Profile } from "./profile";
 import { LOOP_HEADS, pathOnly, tokenize } from "./scanner";
+import { screenNumber } from "./screens";
 
 /**
  * A writer's band field, the grammar last-word's `Schema::FIELD_TOKEN` and
@@ -93,6 +94,7 @@ export class Renderer {
       return out;
     }
     if (typeof value !== "object" || value === null) {
+      if (typeof value === "number" && this.profile.field(segments, path)?.encode === "value") value = screenNumber(value, path);
       this.count(value);
       return value;
     }
@@ -216,7 +218,8 @@ export class Renderer {
   private string(text: string, path: string, segments: string[], frames: Frame[], parent: JsonObject | null): Json {
     if (!text.includes("{{")) return text;
 
-    const field = this.profile.field(segments) as FieldRule;
+    const field = this.profile.field(segments, path);
+    if (field === null) throw new TemplateError(this.profile.tokenError(path), path);
     const parts = tokenize(text, this.limits.tokenLength);
     const escape = this.escaper(field, parent);
     let out = "";
@@ -233,6 +236,11 @@ export class Renderer {
       try {
         for (const filter of part.filters) value = applyFilter(filter, value);
         if (value === ABSENT) throw new TemplateError("TEMPLATE_MISSING", "");
+        if (field.encode === "value" && parts.length === 1) {
+          if (typeof value === "number") return screenNumber(value, path);
+          if (typeof value === "string" || typeof value === "boolean") return value;
+          throw new TemplateError("TEMPLATE_NOT_SCALAR", "");
+        }
         if (field.encode === "image") {
           if (!(field.mime ?? []).includes(imageType(value) ?? "")) {
             throw new TemplateError("VALUE_IMAGE_TYPE", "");

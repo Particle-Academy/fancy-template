@@ -40,7 +40,7 @@ use ParticleAcademy\Conformance\Conformance;
 $root = dirname(__DIR__, 2);
 $control = in_array('--control', $argv, true);
 $writers = in_array('--writers', $argv, true);
-$suites = ['template/tokenize', 'template/resolve', 'template/filters', 'template/directives', 'template/limits', 'template/profiles', 'template/inspect'];
+$suites = ['template/tokenize', 'template/resolve', 'template/filters', 'template/directives', 'template/limits', 'template/profiles', 'template/inspect', 'template/screens'];
 
 function canon(mixed $v): string
 {
@@ -100,7 +100,7 @@ $expected = readLines("{$tmp}/expected.txt");
 // The PHP leg, in-process, on the same rows (no skip honoured).
 $php = [];
 foreach ($suites as $suite) {
-    foreach (Conformance::cases($suite) as $case) {
+    foreach (Conformance::cases($suite, $suite === 'template/screens' ? (getenv('FANCY_TEMPLATE_SCREENS_ROOT') ?: dirname($root).'/fancy-conformance') : null) as $case) {
         try {
             $php["{$suite}/{$case['id']}"] = canon(runTemplateCase($case));
         } catch (Throwable $e) {

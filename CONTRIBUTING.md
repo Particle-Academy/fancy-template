@@ -50,6 +50,14 @@ Declarations (types, validateData, defaults), Renderer (directives, encodings,
 output bounds), Filters / Numbers / Dates, Profile, Json (plain-JSON reduction,
 pointers, image check), Limits, TemplateError.
 
+The `Screens` policy is the app-owned exception to static profile data
+(SPEC.md 9.1). It indexes original template pointers while resolving directive
+positions; only the root and schema children start node scopes. The inspector
+and renderer use that policy, and props data's type/id keys remain data. Never
+cache this profile across calls, infer a field list from a stored envelope or
+add a dependency on fancy-screens. Fixed unsafe names are checked through all
+ancestors, independently of field authorization.
+
 ## Invariants
 
 - **Writers never depend on this package.** It emits their plain JSON; they
@@ -117,6 +125,13 @@ against fixtures that are not published yet, copy that checkout's `suites/` and
 `VERSION` into `vendor/particle-academy/fancy-conformance/` and
 `node_modules/@particle-academy/fancy-conformance/`. `composer install` /
 `npm ci` put the pinned release back.
+
+The new `template/screens` rows are unreleased. Keep the existing 0.72.0 pins
+unchanged: set `FANCY_TEMPLATE_SCREENS_ROOT` to a local fancy-conformance checkout
+containing this suite (or put that checkout beside this repository). The three
+screens tests compare its exact ids with `tests/fixtures/screens-inventory.json`;
+a missing, extra or skipped row fails. CI checks out the reviewed fixture
+commit separately. Guard sabotages stay in `scripts/sabotage.py`.
 
 `scripts/sabotage.py` and `parity.php --writers` read the envelope's sibling
 checkouts (`repos/fancy-expr`, the nine writer repos), so they run from inside

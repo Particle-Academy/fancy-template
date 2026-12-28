@@ -19,6 +19,7 @@ from ._json import first_too_deep, image_type, pointer, string_bytes, utf8_lengt
 from ._limits import Limits
 from ._profile import Profile
 from ._scanner import LOOP_HEADS, count_tokens, is_digits, is_name, path_only, tokenize
+from ._screens import ScreenRules
 
 DeclFrame = dict[str, Any]  # {"name": str, "decl": Any}
 
@@ -75,15 +76,16 @@ def resolve_decl(steps: list[str], frames: list[DeclFrame], variables: dict[str,
 
 
 class Inspector:
-    def __init__(self, limits: Limits) -> None:
+    def __init__(self, limits: Limits, rules: ScreenRules | None = None) -> None:
         self.limits = limits
+        self.screen_rules = rules
         self.issues: list[dict[str, str]] = []
         self.variables: dict[str, Any] = {}
         self.profile: Profile | None = None
 
     @classmethod
-    def run(cls, template: Any, limits: Limits) -> list[dict[str, str]]:
-        self = cls(limits)
+    def run(cls, template: Any, limits: Limits, rules: ScreenRules | None = None) -> list[dict[str, str]]:
+        self = cls(limits, rules)
         self._inspect(template)
         return self.issues
 
@@ -119,7 +121,7 @@ class Inspector:
                 if not (type(value) is int and value == 1) and not (type(value) is float and value == 1.0):
                     self._issue("TEMPLATE_VERSION", at)
             elif key == "writer":
-                self.profile = Profile.for_writer(value)
+                self.profile = Profile.for_writer(value, self.screen_rules, template.get("document"))
                 if self.profile is None:
                     self._issue("TEMPLATE_WRITER", at)
             elif key == "description":
@@ -201,6 +203,9 @@ class Inspector:
             at = pointer(path, key)
             if "{{" in key:
                 self._issue("TOKEN_IN_KEY", at)
+            problem = self.profile.issue(at) if self.profile is not None else None
+            if problem is not None:
+                self._issue(problem, at)
             self._walk(child, at, [*segments, key], frames, directive_depth, False)
 
     def _splice(
@@ -347,14 +352,14 @@ class Inspector:
 
         tokens = [p for p in parts if "text" not in p]
         assert self.profile is not None
-        field = self.profile.field(segments)
+        field = self.profile.field(segments, path)
 
         if not tokens:
             if field is not None and field["encode"] == "image" and image_type(value) not in field["mime"]:
                 self._issue("TEMPLATE_IMAGE_INVALID", path)
             return
         if field is None:
-            self._issue("TOKEN_FORBIDDEN_FIELD", path)
+            self._issue(self.profile.token_error(path), path)
             return
 
         if field["encode"] == "image":

@@ -27,12 +27,12 @@ final class Inspector
 
     private ?Profile $profile = null;
 
-    private function __construct(private readonly Limits $limits) {}
+    private function __construct(private readonly Limits $limits, private readonly ?array $screenRules = null) {}
 
     /** @return list<array{code: string, path: string, variable?: string}> */
-    public static function run(mixed $template, Limits $limits): array
+    public static function run(mixed $template, Limits $limits, ?array $rules = null): array
     {
-        $self = new self($limits);
+        $self = new self($limits, $rules);
         $self->inspect($template);
 
         return $self->issues;
@@ -85,7 +85,7 @@ final class Inspector
             $at = Json::pointer('', $key);
             match ($key) {
                 'fancyTemplate' => ($value === 1 || $value === 1.0) ? null : $this->issue('TEMPLATE_VERSION', $at),
-                'writer' => ($this->profile = Profile::for($value)) !== null ? null : $this->issue('TEMPLATE_WRITER', $at),
+                'writer' => ($this->profile = Profile::for($value, $this->screenRules, $template['document'] ?? null)) !== null ? null : $this->issue('TEMPLATE_WRITER', $at),
                 'description' => is_string($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
                 'variables' => Json::isObject($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
                 'document' => Json::isObject($value) ? null : $this->issue('TEMPLATE_SHAPE', $at),
@@ -188,6 +188,9 @@ final class Inspector
             $at = Json::pointer($path, $key);
             if (str_contains((string) $key, '{{')) {
                 $this->issue('TOKEN_IN_KEY', $at);
+            }
+            if (($problem = $this->profile?->issue($at)) !== null) {
+                $this->issue($problem, $at);
             }
             $this->walk($child, $at, [...$segments, (string) $key], $frames, $directiveDepth, false);
         }
@@ -477,7 +480,7 @@ final class Inspector
         }
 
         $tokens = array_values(array_filter($parts, static fn (array $p): bool => ! isset($p['text'])));
-        $field = $this->profile->field($segments);
+        $field = $this->profile->field($segments, $path);
 
         if ($tokens === []) {
             if (($field['encode'] ?? null) === 'image' && ! in_array(Json::imageType($value), $field['mime'], true)) {
@@ -487,7 +490,7 @@ final class Inspector
             return;
         }
         if ($field === null) {
-            $this->issue('TOKEN_FORBIDDEN_FIELD', $path);
+            $this->issue($this->profile->tokenError($path), $path);
 
             return;
         }

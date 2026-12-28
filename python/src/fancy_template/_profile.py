@@ -17,6 +17,8 @@ import re
 from pathlib import Path
 from typing import Any, ClassVar
 
+from ._screens import ScreenRules, Screens
+
 #: The encodings this implementation has built. A profile needing any other is not offered.
 IMPLEMENTED_ENCODINGS = ("text", "band", "markup", "markdown", "cell", "image")
 
@@ -42,13 +44,16 @@ def _profiles_dir() -> Path:
 class Profile:
     _cache: ClassVar[dict[str, Profile | None]] = {}
 
-    def __init__(self, writer: str, fields: list[dict[str, Any]]) -> None:
+    def __init__(self, writer: str, fields: list[dict[str, Any]], screens: Screens | None = None) -> None:
         self.writer = writer
         self._fields = fields
+        self._screens = screens
 
     @classmethod
-    def for_writer(cls, writer: Any) -> Profile | None:
+    def for_writer(cls, writer: Any, rules: ScreenRules | None = None, document: Any = None) -> Profile | None:
         """The profile for a writer, or None when unknown or not implemented here."""
+        if writer == "fancy-screens":
+            return cls(writer, [], Screens(rules or {}, document))
         if not isinstance(writer, str) or _WRITER.fullmatch(writer) is None:
             return None
         if writer in cls._cache:
@@ -63,12 +68,20 @@ class Profile:
         cls._cache[writer] = profile
         return profile
 
-    def field(self, segments: list[str]) -> dict[str, Any] | None:
+    def field(self, segments: list[str], path: str = "") -> dict[str, Any] | None:
         """The field rule for a string at ``segments`` inside ``document``. First match wins."""
+        if self._screens is not None:
+            return self._screens.field(path)
         for f in self._fields:
             if _matches(f["pattern"], 0, segments, 0):
                 return f
         return None
+
+    def token_error(self, path: str) -> str:
+        return self._screens.token_error(path) if self._screens is not None else "TOKEN_FORBIDDEN_FIELD"
+
+    def issue(self, path: str) -> str | None:
+        return self._screens.issue(path) if self._screens is not None else None
 
 
 def _matches(pattern: list[str], p: int, path: list[str], s: int) -> bool:

@@ -35,6 +35,7 @@ from ._limits import DEFAULT_LIMITS, Limits, limits_from
 from ._profile import Profile
 from ._renderer import Renderer
 from ._scanner import tokenize as _scan
+from ._screens import screen_rules
 
 __all__ = [
     "DEFAULT_LIMITS",
@@ -56,13 +57,14 @@ def inspect(template: Any, options: dict[str, Any] | None = None) -> dict[str, A
     """``{"ok": bool, "issues": [{code, path, variable?}]}`` -- at SAVE time, no data."""
     limits = limits_from(options)
     is_plain, value = plain(template)
-    issues = Inspector.run(value, limits) if is_plain else [{"code": "TEMPLATE_SHAPE", "path": ""}]
+    rules = screen_rules(value if is_plain else None, options)
+    issues = Inspector.run(value, limits, rules) if is_plain else [{"code": "TEMPLATE_SHAPE", "path": ""}]
     return {"ok": not issues, "issues": issues}
 
 
 def validate_data(template: Any, data: Any, options: dict[str, Any] | None = None) -> list[dict[str, str]]:
     """Data errors in declaration order; empty when valid."""
-    return _prepare(template, data, limits_from(options))[1]
+    return _prepare(template, data, limits_from(options), options)[1]
 
 
 def render(template: Any, data: Any, options: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -74,7 +76,8 @@ def render(template: Any, data: Any, options: dict[str, Any] | None = None) -> d
     is_plain, value = plain(template)
     if not is_plain or not isinstance(value, dict):
         raise TemplateError("TEMPLATE_SHAPE", "")
-    issues = Inspector.run(value, limits)
+    rules = screen_rules(value, options)
+    issues = Inspector.run(value, limits, rules)
     if issues:
         first = issues[0]
         raise TemplateError(first["code"], first["path"], first.get("variable"))
@@ -83,7 +86,7 @@ def render(template: Any, data: Any, options: dict[str, Any] | None = None) -> d
     if errors:
         raise TemplateError(errors[0]["code"], errors[0]["path"])
 
-    profile = Profile.for_writer(value["writer"])
+    profile = Profile.for_writer(value["writer"], rules, value["document"])
     assert profile is not None
     return Renderer.run(value["document"], defaulted, declared_variables(value), profile, limits)
 
@@ -96,6 +99,7 @@ def preview(template: Any, options: dict[str, Any] | None = None) -> dict[str, A
     """
     data: dict[str, Any] = {}
     is_plain, value = plain(template)
+    screen_rules(value if is_plain else None, options)
     variables = value.get("variables") if is_plain and isinstance(value, dict) else None
     if isinstance(variables, dict):
         for name, decl in variables.items():
@@ -109,8 +113,11 @@ def tokenize(text: str, options: dict[str, Any] | None = None) -> list[dict[str,
     return _scan(text, limits_from(options).token_length)
 
 
-def _prepare(template: Any, data: Any, limits: Limits) -> tuple[dict[str, Any], list[dict[str, str]]]:
+def _prepare(
+    template: Any, data: Any, limits: Limits, options: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
     plain_template, t = plain(template)
+    screen_rules(t if plain_template else None, options)
     plain_data, d = plain(data)
     if not plain_data:
         return {}, [{"path": "", "code": "DATA_TYPE"}]

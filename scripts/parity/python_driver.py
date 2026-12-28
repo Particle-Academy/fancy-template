@@ -49,6 +49,7 @@ SUITES = (
     "template/limits",
     "template/profiles",
     "template/inspect",
+    "template/screens",
 )
 
 
@@ -107,7 +108,8 @@ def main() -> int:
 
     lines, expected = [], []
     for suite in SUITES:
-        for case in cases(suite):
+        fixture_root = Path(os.environ.get("FANCY_TEMPLATE_SCREENS_ROOT", ENVELOPE_REPOS / "fancy-conformance")) if suite == "template/screens" else None
+        for case in cases(suite, root=fixture_root):
             try:
                 result = canon(run_template_case(case))
             except Exception as exc:  # a crash is data about the implementation

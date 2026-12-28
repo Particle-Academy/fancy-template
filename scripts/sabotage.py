@@ -4,6 +4,7 @@ that reports red on every run proves nothing either.
 
     python -I scripts/sabotage.py            every leg
     python -I scripts/sabotage.py php        one leg (php | ts | py | expr)
+    python -I scripts/sabotage.py all screens  the new schema policy guards
 
 Each sabotage is an exact text replacement with an expected occurrence count,
 so a refactor that moves the guarded line makes the harness fail loudly rather
@@ -34,8 +35,8 @@ PY = HERE / "python" / "src" / "fancy_template"
 
 PEST_TEMPLATE = ("pest fancy-template", HERE, ["php", "vendor/bin/pest", "--test-directory=php/tests"])
 PEST_EXPR = ("pest fancy-expr", EXPR, ["php", "vendor/bin/pest"])
-VITEST_TEMPLATE = ("vitest fancy-template", HERE, ["node", "node_modules/vitest/vitest.mjs", "run"])
-VITEST_EXPR = ("vitest fancy-expr", EXPR, ["node", "node_modules/vitest/vitest.mjs", "run"])
+VITEST_TEMPLATE = ("vitest fancy-template", HERE, ["node", "node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1"])
+VITEST_EXPR = ("vitest fancy-expr", EXPR, ["node", "node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1"])
 PYTEST_TEMPLATE = ("pytest fancy-template", HERE / "python", [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"])
 PYTEST_EXPR = ("pytest fancy-expr", EXPR / "python", [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"])
 
@@ -487,6 +488,74 @@ S: list[Sabotage] = [
         "if depth > MAX_EXPRESSION_DEPTH:", "if False:", suites=(PYTEST_EXPR, PYTEST_TEMPLATE)),
 ]
 
+# SPEC 9.1: each policy guard has its own planted defect. Native sign checks
+# cover zero where the shared numeric comparator deliberately ignores its sign.
+S += [
+    sab("S69", "screens: case-fold refused names", PHP / "Screens.php", "strtolower($key)", "$key"),
+    sab("T69", "screens: case-fold refused names", TS / "screens.ts", 'key.replace(/[A-Z]/g, (ch) => ch.toLowerCase())', 'key'),
+    sab("P69", "screens: case-fold refused names", PY / "_screens.py", 'key.translate(_ASCII_LOWER)', 'key'),
+    sab("S70", "screens: unsafe ancestor", PHP / "Screens.php", "$unsafe || self::unsafeKey($key)", "self::unsafeKey($key)"),
+    sab("T70", "screens: unsafe ancestor", TS / "screens.ts", "unsafe || unsafeKey(key)", "unsafeKey(key)"),
+    sab("P70", "screens: unsafe ancestor", PY / "_screens.py", "unsafe or _unsafe_key(key)", "_unsafe_key(key)"),
+    sab("S71", "screens: resolved unsafe paths inside spreads", PHP / "Screens.php", "$unsafe || self::unsafeKey($key)", "$unsafe || (! str_contains($path, '/$value') && self::unsafeKey($key))"),
+    sab("T71", "screens: resolved unsafe paths inside spreads", TS / "screens.ts", "unsafe || unsafeKey(key)", 'unsafe || (!path.includes("/$value") && unsafeKey(key))'),
+    sab("P71", "screens: resolved unsafe paths inside spreads", PY / "_screens.py", "unsafe or _unsafe_key(key)", 'unsafe or ("/$value" not in path and _unsafe_key(key))'),
+    sab("S72", "screens: nested node has its own type", PHP / "Screens.php", "$component = is_string($value['type'] ?? null) ? $value['type'] : null;", "$component = $component ?? (is_string($value['type'] ?? null) ? $value['type'] : null);"),
+    sab("T72", "screens: nested node has its own type", TS / "screens.ts", 'component = typeof type === "string" ? type : null;', 'component = component ?? (typeof type === "string" ? type : null);'),
+    sab("P72", "screens: nested node has its own type", PY / "_screens.py", 'component = kind if isinstance(kind, str) else None', 'component = component if component is not None else kind if isinstance(kind, str) else None'),
+    sab("S73", "screens: first matching field wins", PHP / "Screens.php", 'foreach ($this->rules[$component] ?? [] as $candidate)', 'foreach (array_reverse($this->rules[$component] ?? []) as $candidate)'),
+    sab("T73", "screens: first matching field wins", TS / "screens.ts", 'for (const candidate of this.rules.get(component) ?? [])', 'for (const candidate of [...(this.rules.get(component) ?? [])].reverse())'),
+    sab("P73", "screens: first matching field wins", PY / "_screens.py", 'for candidate in self._rules.get(component, []):', 'for candidate in reversed(self._rules.get(component, [])):'),
+    sab("S74", "screens: unsafe numeric magnitude", PHP / "Screens.php", 'if (abs($value) > 9007199254740991)', 'if (false)'),
+    sab("T74", "screens: unsafe numeric magnitude", TS / "screens.ts", 'if (Math.abs(value) > 9007199254740991)', 'if (false)'),
+    sab("P74", "screens: unsafe numeric magnitude", PY / "_screens.py", 'if abs(value) > 9007199254740991:', 'if False:'),
+    sab("S75", "screens: repeated schema ids", PHP / "Screens.php", "if ($repeated && array_key_exists('id', $value))", 'if (false)'),
+    sab("T75", "screens: repeated schema ids", TS / "screens.ts", 'if (repeated && Object.hasOwn(value, "id"))', 'if (false)'),
+    sab("P75", "screens: repeated schema ids", PY / "_screens.py", 'if repeated and "id" in value:', 'if False:'),
+    sab("S76", "screens: value cannot select children", PHP / "Screens.php", "if ($encode === 'value' && in_array($pattern[0], ['children', '*'], true))", 'if (false)'),
+    sab("T76", "screens: value cannot select children", TS / "screens.ts", 'if (encode === "value" && (pattern[0] === "children" || pattern[0] === "*"))', 'if (false)'),
+    sab("P76", "screens: value cannot select children", PY / "_screens.py", 'if encode == "value" and pattern[0] in ("children", "*"):', 'if False:'),
+    sab("S77", "screens: value cannot inject a container", PHP / "Renderer.php", "throw new TemplateError('TEMPLATE_NOT_SCALAR', '');", 'return $value;'),
+    sab("T77", "screens: value cannot inject a container", TS / "renderer.ts", 'throw new TemplateError("TEMPLATE_NOT_SCALAR", "");', 'return value;'),
+    sab("P77", "screens: value cannot inject a container", PY / "_renderer.py", 'raise TemplateError("TEMPLATE_NOT_SCALAR", "")', 'return value'),
+    sab("S78", "screens: structural id and type are closed", PHP / "Screens.php", "($node && in_array($key, ['id', 'type'], true))", 'false'),
+    sab("T78", "screens: structural id and type are closed", TS / "screens.ts", '(node && (key === "id" || key === "type"))', 'false'),
+    sab("P78", "screens: structural id and type are closed", PY / "_screens.py", '(node and key in ("id", "type"))', 'False'),
+    sab("S79", "screens: explicit unsafe options refused", PHP / "Screens.php", "$key === '**' || self::unsafeKey($key)", "$key === '**'"),
+    sab("T79", "screens: explicit unsafe options refused", TS / "screens.ts", 'key === "**" || unsafeKey(key)', 'key === "**"'),
+    sab("P79", "screens: explicit unsafe options refused", PY / "_screens.py", 'key == "**" or _unsafe_key(key)', 'key == "**"'),
+    sab("S80", "screens: recursive wildcard refused", PHP / "Screens.php", "$key === '**'", "$key === '__not_a_wildcard__'"),
+    sab("T80", "screens: recursive wildcard refused", TS / "screens.ts", 'key === "**"', 'key === "__not_a_wildcard__"'),
+    sab("P80", "screens: recursive wildcard refused", PY / "_screens.py", 'key == "**"', 'key == "__not_a_wildcard__"'),
+    sab("S81", "screens: numeric component names refused", PHP / "Screens.php", "preg_match('/^[0-9]+$/D', (string) $component)", 'false'),
+    sab("T81", "screens: numeric component names refused", TS / "screens.ts", '/^[0-9]+$/.test(component)', 'false'),
+    sab("P81", "screens: numeric component names refused", PY / "_screens.py", 'all("0" <= ch <= "9" for ch in component)', 'False'),
+    sab("S82", "screens: whole value token keeps its type", PHP / "Renderer.php", "if ($field['encode'] === 'value' && count($parts) === 1)", 'if (false)'),
+    sab("T82", "screens: whole value token keeps its type", TS / "renderer.ts", 'if (field.encode === "value" && parts.length === 1)', 'if (false)'),
+    sab("P82", "screens: whole value token keeps its type", PY / "_renderer.py", 'if field["encode"] == "value" and len(parts) == 1:', 'if False:'),
+    Sabotage("S83", "screens: render trusts an earlier inspect", PHP / "Template.php", [
+        ('final class Template\n{', 'final class Template\n{\n    private static ?array $screenRulesCache = null;', 1, None),
+        ('$rules = Screens::options($plain ? $template : null, $options);', '$rules = self::$screenRulesCache = Screens::options($plain ? $template : null, $options);', 1, None),
+        ('$rules = Screens::options($template, $options);', '$rules = self::$screenRulesCache ?? Screens::options($template, $options);', 1, None),
+    ]),
+    Sabotage("T83", "screens: render trusts an earlier inspect", TS / "index.ts", [
+        ('const rules = screenRules(isPlain ? value : null, options);', 'const rules = screenRules(isPlain ? value : null, options); (globalThis as unknown as { screenRulesCache?: ReturnType<typeof screenRules> }).screenRulesCache = rules;', 1, None),
+        ('const rules = screenRules(value, options);', 'const rules = (globalThis as unknown as { screenRulesCache?: ReturnType<typeof screenRules> }).screenRulesCache ?? screenRules(value, options);', 1, None),
+    ]),
+    Sabotage("P83", "screens: render trusts an earlier inspect", PY / "__init__.py", [
+        ('rules = screen_rules(value if is_plain else None, options)', 'rules = screen_rules(value if is_plain else None, options)\n    globals()["_inspected_screen_rules"] = rules', 1, None),
+        ('rules = screen_rules(value, options)', 'rules = globals().get("_inspected_screen_rules") or screen_rules(value, options)', 1, None),
+    ]),
+    sab("S84", "screens: zero sign normalized", PHP / "Screens.php", 'return $value == 0 ? 0 : $value;', 'return $value;'),
+    sab("P84", "screens: zero sign normalized", PY / "_screens.py", 'return 0 if value == 0 else value', 'return value'),
+    # TS plain JSON already canonicalizes negative zero before this encoding.
+    sab("S86", "screens: first invalid component follows map order", PHP / "Screens.php", 'foreach ($given as $component => $rules)', 'foreach (array_reverse($given, true) as $component => $rules)'),
+    sab("T86", "screens: first invalid component follows map order", TS / "screens.ts", 'Object.entries(given)', 'Object.entries(given).reverse()'),
+    sab("P86", "screens: first invalid component follows map order", PY / "_screens.py", 'for component, raw in given.items():', 'for component, raw in reversed(given.items()):'),
+    # PHP arrays and Python dicts have no inherited property lookup to sabotage.
+    sab("J69", "screens: lookups use own keys only", TS / "screens.ts", 'this.rules.get(component) ?? []', 'Reflect.get(Object.fromEntries(this.rules), component) ?? []'),
+]
+
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 SUMMARY = re.compile(r"^\s*(Tests:.*|Tests\s{2,}.*|\d+ (passed|failed).*)$")
 
@@ -520,7 +589,15 @@ def apply(s: Sabotage) -> bytes:
 
 def main() -> int:
     only = sys.argv[1] if len(sys.argv) > 1 else None
+    if only == "all":
+        only = None
+    if only not in (None, "php", "ts", "py", "expr"):
+        raise SystemExit("Choose php, ts, py, expr or all; no targets is not a pass.")
     chosen = [s for s in S if only is None or s.leg == only or (only == "expr" and s.id.startswith("E"))]
+    if len(sys.argv) > 2 and sys.argv[2] == "screens":
+        chosen = [s for s in chosen if s.what.startswith("screens:")]
+    if not chosen:
+        raise SystemExit("No sabotage targets selected; refusing an empty pass.")
     legs = sorted({s.leg for s in chosen} | ({"php", "ts", "py"} if only in (None, "expr") else set()))
     controls = sorted({suite[0]: suite for leg in legs if leg in LEG_SUITES for suite in LEG_SUITES[leg]}.values(), key=lambda x: x[0])
 

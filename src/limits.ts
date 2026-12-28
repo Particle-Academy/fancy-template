@@ -16,8 +16,11 @@ export const DEFAULT_LIMITS = Object.freeze({
 
 export type Limits = { readonly [K in keyof typeof DEFAULT_LIMITS]: number };
 
+import type { ScreenFields } from "./screens";
+
 export interface Options {
   limits?: Partial<Limits>;
+  screenFields?: ScreenFields | readonly [];
 }
 
 export function limitsFrom(options: Options | undefined): Limits {

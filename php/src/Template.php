@@ -27,7 +27,8 @@ final class Template
     {
         $limits = Limits::from($options);
         [$plain, $template] = Json::plain($template);
-        $issues = $plain ? Inspector::run($template, $limits) : [['code' => 'TEMPLATE_SHAPE', 'path' => '']];
+        $rules = Screens::options($plain ? $template : null, $options);
+        $issues = $plain ? Inspector::run($template, $limits, $rules) : [['code' => 'TEMPLATE_SHAPE', 'path' => '']];
 
         return ['ok' => $issues === [], 'issues' => $issues];
     }
@@ -41,7 +42,7 @@ final class Template
      */
     public static function validateData(mixed $template, mixed $data, array $options = []): array
     {
-        return self::prepare($template, $data, Limits::from($options))[1];
+        return self::prepare($template, $data, Limits::from($options), $options)[1];
     }
 
     /**
@@ -60,7 +61,8 @@ final class Template
         if (! $plain) {
             throw new TemplateError('TEMPLATE_SHAPE', '');
         }
-        $issues = Inspector::run($template, $limits);
+        $rules = Screens::options($template, $options);
+        $issues = Inspector::run($template, $limits, $rules);
         if ($issues !== []) {
             $first = $issues[0];
             throw new TemplateError($first['code'], $first['path'], $first['variable'] ?? null);
@@ -71,7 +73,7 @@ final class Template
             throw new TemplateError($errors[0]['code'], $errors[0]['path']);
         }
 
-        return Renderer::run($template['document'], $data, Inspector::variables($template), Profile::for($template['writer']), $limits);
+        return Renderer::run($template['document'], $data, Inspector::variables($template), Profile::for($template['writer'], $rules, $template['document']), $limits);
     }
 
     /**
@@ -186,9 +188,10 @@ final class Template
      *
      * @return array{0: array<string, mixed>, 1: list<array{path: string, code: string}>}
      */
-    private static function prepare(mixed $template, mixed $data, Limits $limits): array
+    private static function prepare(mixed $template, mixed $data, Limits $limits, array $options = []): array
     {
         [$plainTemplate, $template] = Json::plain($template);
+        Screens::options($plainTemplate ? $template : null, $options);
         [$plainData, $data] = Json::plain($data);
         if (! $plainData) {
             return [[], [['path' => '', 'code' => 'DATA_TYPE']]];

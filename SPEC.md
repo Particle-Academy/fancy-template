@@ -503,10 +503,16 @@ an ordered list of `{ path, encode }` rules:
 - Only `text`, `markdown` and `value` encodings are accepted. The map, its
   lists and each rule must have the stated shape; component names and paths
   are non-empty strings, and a rule contains exactly `path` and `encode`.
+  A component name consisting only of ASCII digits is `OPTION_FIELDS` at
+  `/screenFields` (PHP would otherwise decode it as a list index). Empty rule
+  lists, whether written `[]` or `{}`, are empty lists in all three languages.
   Invalid options throw `TemplateError` with code `OPTION_FIELDS` and a JSON
   Pointer into the options, for example `/screenFields/table/0/path`. Options
-  are checked whenever `inspect`, `validateData`, `preview` or `render` reads
-  them, before processing template or data. No data value is in the error.
+  are checked whenever `inspect`, `validateData`, `preview` or `render` selects
+  the `fancy-screens` writer, before inspecting the document or validating data.
+  Other writers ignore `screenFields`, even malformed values, so their existing
+  behaviour does not change. No data value is in the error. The first invalid
+  entry is reported in the app's map order, then its rule-list order.
 - No list (or an empty map) authorizes no fields. A component with no list or
   a field with no matching rule refuses its tokens as `TOKEN_FORBIDDEN_FIELD`.
   Literal token-free data is preserved. The rule is applied on each public
@@ -517,6 +523,12 @@ an ordered list of `{ path, encode }` rules:
   broader wildcard rule does not grant its child node permission to fill
   anything. A node's `type` and `id` never take tokens, even when listed.
   Tokens in object keys remain `TOKEN_IN_KEY`.
+- Component and field lookups use own keys only. Unlisted types such as
+  `constructor`, `toString` and `__proto__` have no list, and never read a
+  prototype member. A node with no type or a non-string type also has no list.
+  A node's own `id` and `type` are closed; data columns called `id` or `type`
+  inside props remain usable when listed. Literal ids in repeated props data
+  are not schema node ids and do not cause `DIRECTIVE_DUPLICATE_ID`.
 - Field matching uses the document path after resolving directives. Neither
   `$value` nor the artificial grouping array of `$spread` is a path segment.
   Error pointers still name the original template, including `$value` where
@@ -566,6 +578,12 @@ A numeric result with magnitude above `9007199254740991` is
 This includes a literal number in a field matched by a `value` rule. Existing
 encodings keep their current number behaviour.
 
+Under `value`, any numeric zero, including `-0.0`, is written as positive zero.
+This applies to a token's result and to literal numbers in value-listed fields.
+JSON written by JavaScript has no negative zero, so leaving the sign alone
+would make the same template differ by language. Other encodings, the existing
+plain-JSON boundaries and the conformance comparison are unchanged.
+
 `null` remains a data type error (`DATA_TYPE`), not an absent value. For an
 optional numeric measurement, `{{ row.rate | default:"-" }}` keeps a present
 number, including a real zero, as a number and writes `"-"` for an absent one.
@@ -576,6 +594,13 @@ own charts turn `"-"` into NaN; an app listing one of those components maps
 Filled markdown is only as safe as the consuming app's markdown renderer.
 Use react-fancy **6.33.2 or later** for the renderer's security fixes; escaping
 the filled values does not replace that requirement.
+
+The shared boundary rows spell the exact `2^53` and `-2^53` inputs with `.0`.
+They are numeric double literals, not strings; every runtime can represent
+these powers of two exactly. The fixture repository's global guard forbids
+unsafe integer lexemes, so a JSON rewriter must not remove that `.0`. Native
+PHP and Python tests also pass their actual integer type at both boundaries,
+and accept `2^53 - 1`. No string-to-number adapter or library coercion is used.
 
 ## 10. Bounds
 

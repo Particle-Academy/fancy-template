@@ -1,7 +1,7 @@
 # fancy-template
 
 Document templates for the Fancy document writers -- fine-print (PDF), last-word
-(docx), dark-slide (pptx) and holy-sheet (xlsx). A template is a writer document
+(docx), dark-slide (pptx), holy-sheet (xlsx), and fancy-screens schema trees. A template is a writer document
 with `{{ tokens }}` in some string values and JSON directives on some array
 items, plus a declaration of the data it needs:
 
@@ -37,8 +37,8 @@ value, and every input is bounded. Values are encoded for where they land:
 holy-sheet strings are written `{ "value": s }` so data can never become a
 formula; dark-slide values are escaped for the element's markdown or html.
 
-The three legs pass the same 203 `template/*` conformance rows
-(fancy-conformance 0.36.0) and produce byte-identical output on every row and on
+The three legs run the same 243 existing `template/*` conformance rows and the
+143 new `template/screens` rows, and produce byte-identical output on every row and on
 the realistic templates in `examples/` (`php php/tests/parity.php`).
 
 <!-- fancy-agents-note:start -->
@@ -47,6 +47,70 @@ the realistic templates in `examples/` (`php php/tests/parity.php`).
 > with install commands and docs, alongside the rest of the kit. How an agent
 > installs and uses this package is in [AGENTS.md](https://github.com/Particle-Academy/fancy-template/blob/main/AGENTS.md).
 <!-- fancy-agents-note:end -->
+
+## A fancy-screens schema as the template
+
+The writer returns a plain `{ id?, type, props?, children? }` schema tree;
+nothing is drawn and fancy-screens is not a dependency. The app supplies the
+fields it allows, in options rather than in the stored template:
+
+```ts
+const template = {
+  fancyTemplate: 1, writer: "fancy-screens",
+  variables: {
+    name: { type: "string" },
+    rate: { type: "number" },
+    missingRate: { type: "number" },
+  },
+  document: { type: "panel", children: [
+    { type: "heading", children: ["Hello {{ name }}"] },
+    { type: "echart", props: { option: { series: [
+      { type: "bar", data: ["{{ rate }}", '{{ missingRate | default:"-" }}'] },
+    ] } } },
+  ] },
+};
+const options = { screenFields: {
+  heading: [{ path: "children.*", encode: "text" as const }],
+  echart: [{ path: "props.option.series.*.data.*", encode: "value" as const }],
+} };
+const schema = render(template, { name: "Ada", rate: 0 }, options);
+// The chart data is [0, "-"], never a made-up zero for an absent measurement.
+```
+
+PHP and Python use the same `screenFields` keys. Pass the same options to
+`inspect`, `validateData` / `validate_data`, `preview` and `render`. A field list
+inside the envelope is refused, and every render applies its own list. No list
+means no tokens. Other writers ignore this option, including malformed lists.
+
+- Paths begin at the component node. `*` is one key or index; `**` is invalid.
+  A nested node uses its own type's list. ECharts series are props data, not
+  schema nodes. Rule order is significant: the first matching rule wins.
+- `text` preserves filled values as text. `markdown` escapes filled values;
+  the app must use react-fancy **6.33.2 or later** for safe markdown rendering.
+- `value` preserves whole-token numbers, booleans and strings. `"1062.4900"`
+  stays a string. Text around a token makes a string; containers are refused.
+  Magnitudes above `9007199254740991` are refused: send a string. Numeric zero,
+  including `-0.0`, becomes positive zero. `null` remains a data type error.
+- `value` cannot select schema `children`. Node ids and types cannot contain
+  tokens. `$each`, `$value` and `$spread` work normally, but literal ids on
+  repeated schema nodes (including descendants and spread groups) are refused.
+  Keep ids only on non-repeated nodes; props data columns named id/type remain
+  usable.
+- Unsafe keys are refused at every depth, even behind a wildcard or directive:
+  `formatter`, `valueFormatter`, `link`, `sublink`, `href`, `xlinkHref`,
+  `xlink:href`, `src`, `srcSet`, `srcDoc`, `action`, `formAction`, `poster`,
+  `html`, `innerHTML`, `dangerouslySetInnerHTML`, `style`, `extraCssText`, and
+  `on` followed by an uppercase letter. Fixed names ignore ASCII case.
+  `TOKEN_UNSAFE_FIELD` names the template location: rename that column.
+- `url`, `online_orders` and `onset` are ordinary keys. An app must not list
+  `url` for a component that opens it, or list another image-source, styling or
+  executable prop. The app's list is a trust decision, not a sanitizer.
+
+For ECharts categories, list `props.option.xAxis.data.*` as `value`. For pie
+objects also list `props.option.series.*.data.*.name` and
+`props.option.series.*.data.*.value`. The `"-"` sentinel above is for ECharts;
+react-fancy's own charts turn it into NaN, so a wrapper around those charts
+maps it to `null` itself. Full rules and error pointers: SPEC.md section 9.1.
 
 ## A customer's own file as the template
 
@@ -81,5 +145,5 @@ Repeating sections (a row per line item) are not covered yet.
 `examples/` holds the default certificate (fine-print), an invoice (last-word),
 a quarterly deck (dark-slide) and a regional report (holy-sheet).
 
-**Status:** PHP 0.1.0 on Packagist. The TypeScript and Python legs are built and
-unpublished: the npm and PyPI names need their first publish. See `CHANGELOG.md`.
+**Status:** all three legs are published on Packagist, npm and PyPI. Office-file
+templates are currently PHP-only. See `CHANGELOG.md` for release history.

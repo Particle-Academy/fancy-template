@@ -108,7 +108,13 @@ def test_ci_checks_out_the_fixture_tag_this_suite_pins() -> None:
     refs = _checkout_refs(workflow, "Particle-Academy/fancy-conformance")
     # Vacuity guard: a parser that matched nothing would satisfy the comparison.
     assert refs, "ci.yml does not check out Particle-Academy/fancy-conformance"
-    assert refs == [f"v{PINNED_SUITE_VERSION}"] * len(refs)
+    screens = json.loads((REPO / "tests/fixtures/screens-source.json").read_text(encoding="utf-8"))["commit"]
+    assert re.fullmatch(r"[0-9a-f]{40}", screens)
+    # Two released loader checkouts remain pinned; four extra checkouts supply
+    # only the reviewed unreleased screens rows. No other ref is permitted.
+    assert refs.count(f"v{PINNED_SUITE_VERSION}") == 2
+    assert refs.count(screens) == 4
+    assert len(refs) == 6
 
 
 def test_ci_checks_out_fancy_expr_at_a_tag_never_main() -> None:

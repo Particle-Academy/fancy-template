@@ -23,11 +23,14 @@ final class Profile
     /**
      * @param  list<array{pattern: list<string>, encode: string, mime?: list<string>}>  $fields
      */
-    private function __construct(public readonly string $writer, private readonly array $fields) {}
+    private function __construct(public readonly string $writer, private readonly array $fields, private readonly ?Screens $screens = null) {}
 
     /** The profile for a writer, or null when unknown or not implemented here. */
-    public static function for(mixed $writer): ?self
+    public static function for(mixed $writer, ?array $rules = null, mixed $document = null): ?self
     {
+        if ($writer === 'fancy-screens') {
+            return new self($writer, [], new Screens($rules ?? [], $document));
+        }
         if (! is_string($writer) || ! preg_match('/^[a-z][a-z-]*$/D', $writer)) {
             return null;
         }
@@ -60,8 +63,11 @@ final class Profile
      * @param  list<string>  $segments
      * @return array{encode: string, mime?: list<string>}|null
      */
-    public function field(array $segments): ?array
+    public function field(array $segments, string $path = ''): ?array
     {
+        if ($this->screens !== null) {
+            return $this->screens->field($path);
+        }
         foreach ($this->fields as $field) {
             if (self::matches($field['pattern'], 0, $segments, 0)) {
                 return $field;
@@ -69,6 +75,16 @@ final class Profile
         }
 
         return null;
+    }
+
+    public function tokenError(string $path): string
+    {
+        return $this->screens?->tokenError($path) ?? 'TOKEN_FORBIDDEN_FIELD';
+    }
+
+    public function issue(string $path): ?string
+    {
+        return $this->screens?->issue($path);
     }
 
     /**
