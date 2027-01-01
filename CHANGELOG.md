@@ -8,6 +8,8 @@ version number is not a compatibility promise until 1.0.
 
 ## [Unreleased]
 
+## [0.6.1] - 2027-01-01
+
 ### Security
 
 - Rendering untrusted templates or data could use far more memory or time than

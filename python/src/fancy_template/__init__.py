@@ -50,7 +50,7 @@ __all__ = [
     "validate_data",
 ]
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 
 def inspect(template: Any, options: dict[str, Any] | None = None) -> dict[str, Any]:
