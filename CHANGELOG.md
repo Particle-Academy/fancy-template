@@ -8,6 +8,14 @@ version number is not a compatibility promise until 1.0.
 
 ## [Unreleased]
 
+### Security
+
+- Rendering untrusted templates or data could use far more memory or time than
+  the configured output size allowed. The existing `outputBytes` setting now
+  also bounds text construction, escaping and joined values before they grow.
+  **Consumer action:** upgrade if you render templates or data from others;
+  existing accepted output and configuration stay the same.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

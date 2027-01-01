@@ -75,7 +75,7 @@ function asciiCase(s: string, upper: boolean): string {
  * Apply one filter. `value` may be ABSENT. Throws TemplateError with an empty
  * path; the renderer adds the field's pointer.
  */
-export function applyFilter(filter: Filter, value: Value): Value {
+export function applyFilter(filter: Filter, value: Value, maxBytes?: number): Value {
   const { name, arg } = filter;
 
   if (name === "default") {
@@ -101,11 +101,17 @@ export function applyFilter(filter: Filter, value: Value): Value {
       // join
       if (!Array.isArray(value)) input();
       const parts: string[] = [];
+      const separator = arg ?? ", ";
+      const separatorBytes = new TextEncoder().encode(separator).length;
+      let bytes = 0;
       for (const item of value) {
         if (typeof item === "object") input(); // array, object or null
-        parts.push(scalarText(item));
+        const piece = scalarText(item);
+        bytes += (parts.length > 0 ? separatorBytes : 0) + new TextEncoder().encode(piece).length;
+        if (maxBytes !== undefined && bytes > maxBytes) throw new TemplateError("RENDER_TOO_LARGE", "");
+        parts.push(piece);
       }
-      return parts.join(arg ?? ", ");
+      return parts.join(separator);
     }
   }
 }

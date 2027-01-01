@@ -38,7 +38,7 @@ final class Filters
      * Apply one filter. `$value` may be Absent::Value. Throws TemplateError with an
      * empty path; the renderer adds the field's pointer.
      */
-    public static function apply(array $filter, mixed $value): mixed
+    public static function apply(array $filter, mixed $value, ?int $maxBytes = null): mixed
     {
         $name = $filter['name'];
         $arg = $filter['arg'] ?? null;
@@ -56,7 +56,7 @@ final class Filters
             'number' => (is_int($value) || is_float($value)) ? Numbers::fixed($value, (int) $arg) : self::input(),
             'money' => self::money($value, (string) $arg),
             'date' => self::date($value, (string) $arg),
-            'join' => self::join($value, $arg ?? ', '),
+            'join' => self::join($value, $arg ?? ', ', $maxBytes),
         };
     }
 
@@ -93,17 +93,23 @@ final class Filters
         return Dates::format($date, Dates::compile($pattern));
     }
 
-    private static function join(mixed $value, string $separator): string
+    private static function join(mixed $value, string $separator, ?int $maxBytes): string
     {
         if (! Json::isList($value)) {
             self::input();
         }
         $parts = [];
+        $bytes = 0;
         foreach ($value as $item) {
             if (is_array($item) || $item === null) {
                 self::input();
             }
-            $parts[] = self::scalarText($item);
+            $piece = self::scalarText($item);
+            $bytes += ($parts !== [] ? strlen($separator) : 0) + strlen($piece);
+            if ($maxBytes !== null && $bytes > $maxBytes) {
+                throw new TemplateError('RENDER_TOO_LARGE', '');
+            }
+            $parts[] = $piece;
         }
 
         return implode($separator, $parts);

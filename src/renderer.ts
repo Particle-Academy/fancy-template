@@ -223,10 +223,18 @@ export class Renderer {
     const parts = tokenize(text, this.limits.tokenLength);
     const escape = this.escaper(field, parent);
     let out = "";
+    let fieldBytes = 0;
+    const remaining = (): number => this.limits.outputBytes - this.bytes - fieldBytes;
+    const append = (part: string): void => {
+      const length = utf8Length(part);
+      if (length > remaining()) throw new TemplateError("RENDER_TOO_LARGE", "");
+      out += part;
+      fieldBytes += length;
+    };
 
     for (const part of parts) {
       if ("text" in part) {
-        out += part.text;
+        append(part.text);
         continue;
       }
       const variable = "path" in part ? part.path.join(".") : undefined;
@@ -234,7 +242,7 @@ export class Renderer {
 
       let piece: string;
       try {
-        for (const filter of part.filters) value = applyFilter(filter, value);
+        for (const filter of part.filters) value = applyFilter(filter, value, remaining());
         if (value === ABSENT) throw new TemplateError("TEMPLATE_MISSING", "");
         if (field.encode === "value" && parts.length === 1) {
           if (ambiguousScreenObject(value)) throw new TemplateError("TEMPLATE_OBJECT_KEYS", path);
@@ -254,14 +262,17 @@ export class Renderer {
         }
         piece = scalarText(value);
       } catch (e) {
-        if (e instanceof TemplateError) throw new TemplateError(e.code, path, variable);
+        if (e instanceof TemplateError) {
+          if (e.code === "RENDER_TOO_LARGE") throw e;
+          throw new TemplateError(e.code, path, variable);
+        }
         throw e;
       }
 
       if (field.encode === "band" && BAND_FIELD.test(piece)) {
         throw new TemplateError("VALUE_PAGE_FIELD", path, variable);
       }
-      out += escape(piece);
+      append(this.escapedPiece(piece, escape, remaining()));
     }
 
     // Every other cell result is wrapped, so user data can never become a
@@ -281,6 +292,23 @@ export class Renderer {
     if (typeof value !== "string" || path === null || parseDate(value) === null) return null;
     const [found, decl] = resolveDecl(path, frames, this.variables);
     return found && isObject(decl) && decl.type === "date" ? value : null;
+  }
+
+  /** Refuse an oversized escaped piece before allocating its expansion. */
+  private escapedPiece(piece: string, escape: (s: string) => string, available: number): string {
+    let size = utf8Length(piece);
+    if (size > available) throw new TemplateError("RENDER_TOO_LARGE", "");
+    if (escape === escapeMarkdown || escape === escapeHtml) {
+      for (const ch of piece) {
+        if (escape === escapeHtml) size += (HTML[ch]?.length ?? 1) - 1;
+        else {
+          const c = ch.charCodeAt(0);
+          if (ch.length === 1 && ((c >= 33 && c <= 47) || (c >= 58 && c <= 64) || (c >= 91 && c <= 96) || (c >= 123 && c <= 126))) size++;
+        }
+        if (size > available) throw new TemplateError("RENDER_TOO_LARGE", "");
+      }
+    }
+    return escape(piece);
   }
 
   /** How a substituted value is written into this field (SPEC.md section 9). */

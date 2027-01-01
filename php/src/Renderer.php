@@ -358,10 +358,22 @@ final class Renderer
         $parts = Scanner::tokenize($text, $this->limits->tokenLength);
         $format = $field['encode'] === 'markdown' ? 'markdown' : ($field['encode'] === 'markup' ? ($parent['format'] ?? null) : null);
         $out = '';
+        $fieldBytes = 0;
+        $remaining = function () use (&$fieldBytes): int {
+            return $this->limits->outputBytes - $this->bytes - $fieldBytes;
+        };
+        $append = function (string $part) use (&$out, &$fieldBytes): void {
+            $length = strlen($part);
+            if ($length > $this->limits->outputBytes - $this->bytes - $fieldBytes) {
+                throw new TemplateError('RENDER_TOO_LARGE', '');
+            }
+            $out .= $part;
+            $fieldBytes += $length;
+        };
 
         foreach ($parts as $part) {
             if (isset($part['text'])) {
-                $out .= $part['text'];
+                $append($part['text']);
 
                 continue;
             }
@@ -370,7 +382,7 @@ final class Renderer
 
             try {
                 foreach ($part['filters'] as $filter) {
-                    $value = Filters::apply($filter, $value);
+                    $value = Filters::apply($filter, $value, $remaining());
                 }
                 if ($value === Absent::Value) {
                     throw new TemplateError('TEMPLATE_MISSING', '');
@@ -403,17 +415,21 @@ final class Renderer
                 }
                 $piece = Filters::scalarText($value);
             } catch (TemplateError $e) {
+                if ($e->errorCode === 'RENDER_TOO_LARGE') {
+                    throw $e;
+                }
                 throw new TemplateError($e->errorCode, $path, $variable);
             }
 
             if ($field['encode'] === 'band' && preg_match(self::BAND_FIELD, $piece) === 1) {
                 throw new TemplateError('VALUE_PAGE_FIELD', $path, $variable);
             }
-            $out .= match ($format) {
+            $this->checkEscapedPiece($piece, $format, $remaining());
+            $append(match ($format) {
                 'markdown' => self::escapeMarkdown($piece),
                 'html' => self::escapeHtml($piece),
                 default => $piece,
-            };
+            });
         }
 
         // Every other cell result is wrapped, so user data can never become a
@@ -442,6 +458,27 @@ final class Renderer
         [$found, $decl] = Inspector::declAt($steps, $frames, $this->variables);
 
         return $found && is_array($decl) && ($decl['type'] ?? null) === 'date' ? $value : Absent::Value;
+    }
+
+    /** Refuse an escaped expansion before constructing it. */
+    private function checkEscapedPiece(string $piece, mixed $format, int $available): void
+    {
+        $size = strlen($piece);
+        if ($size > $available) {
+            throw new TemplateError('RENDER_TOO_LARGE', '');
+        }
+        if ($format !== 'markdown' && $format !== 'html') {
+            return;
+        }
+        $html = ['&' => 4, '<' => 3, '>' => 3, '"' => 5, "'" => 4];
+        for ($i = 0, $n = strlen($piece); $i < $n; $i++) {
+            $c = ord($piece[$i]);
+            $size += $format === 'html' ? ($html[$piece[$i]] ?? 0)
+                : (int) (($c >= 33 && $c <= 47) || ($c >= 58 && $c <= 64) || ($c >= 91 && $c <= 96) || ($c >= 123 && $c <= 126));
+            if ($size > $available) {
+                throw new TemplateError('RENDER_TOO_LARGE', '');
+            }
+        }
     }
 
     /** One output value; a string also adds its bytes (SPEC.md section 10). */

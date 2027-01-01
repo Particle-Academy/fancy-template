@@ -235,18 +235,30 @@ class Renderer:
             raise TemplateError(self.profile.token_error(path), path)
         parts = tokenize(text, self.limits.token_length)
         escape = self._escaper(field, parent)
-        out = ""
+        out: list[str] = []
+        field_bytes = 0
+
+        def remaining() -> int:
+            return self.limits.output_bytes - self.bytes - field_bytes
+
+        def append(part: str) -> None:
+            nonlocal field_bytes
+            size = utf8_length(part)
+            if size > remaining():
+                raise TemplateError("RENDER_TOO_LARGE", "")
+            out.append(part)
+            field_bytes += size
 
         for part in parts:
             if "text" in part:
-                out += part["text"]
+                append(part["text"])
                 continue
             variable = ".".join(part["path"]) if "path" in part else None
             value = self._resolve(part["path"], frames) if "path" in part else part["literal"]
 
             try:
                 for filt in part["filters"]:
-                    value = apply_filter(filt, value)
+                    value = apply_filter(filt, value, remaining())
                 if value is ABSENT:
                     raise TemplateError("TEMPLATE_MISSING", "")
                 if field["encode"] == "value" and len(parts) == 1:
@@ -267,16 +279,19 @@ class Renderer:
                         return kept
                 piece = scalar_text(value)
             except TemplateError as e:
+                if e.code == "RENDER_TOO_LARGE":
+                    raise
                 raise TemplateError(e.code, path, variable) from None
 
             if field["encode"] == "band" and BAND_FIELD.search(piece):
                 raise TemplateError("VALUE_PAGE_FIELD", path, variable)
-            out += escape(piece)
+            append(self._escaped_piece(piece, escape, remaining()))
 
         # Every other cell result is wrapped, so user data can never become a
         # formula: holy-sheet promotes a BARE string starting with "=" and takes
         # {value: s} as literal text (template/profiles 0201).
-        return {"value": out} if field["encode"] == "cell" else out
+        text_out = "".join(out)
+        return {"value": text_out} if field["encode"] == "cell" else text_out
 
     def _typed_cell(self, value: Any, steps: list[str] | None, frames: list[dict[str, Any]]) -> Any:
         """A whole token in a cell keeps a number, a boolean, or a valid date DECLARED ``date``.
@@ -290,6 +305,23 @@ class Renderer:
             return ABSENT
         found, decl = resolve_decl(steps, frames, self.variables)
         return value if found and isinstance(decl, dict) and decl.get("type") == "date" else ABSENT
+
+    @staticmethod
+    def _escaped_piece(piece: str, escape: Callable[[str], str], available: int) -> str:
+        """Check the escaped size before allocating its expansion."""
+        size = utf8_length(piece)
+        if size > available:
+            raise TemplateError("RENDER_TOO_LARGE", "")
+        if escape in (escape_markdown, escape_html):
+            for ch in piece:
+                if escape is escape_html:
+                    size += len(_HTML.get(ch, ch)) - 1
+                else:
+                    c = ord(ch)
+                    size += int(33 <= c <= 47 or 58 <= c <= 64 or 91 <= c <= 96 or 123 <= c <= 126)
+                if size > available:
+                    raise TemplateError("RENDER_TOO_LARGE", "")
+        return escape(piece)
 
     @staticmethod
     def _escaper(field: dict[str, Any], parent: dict[str, Any] | None) -> Callable[[str], str]:

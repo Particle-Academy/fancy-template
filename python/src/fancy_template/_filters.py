@@ -76,7 +76,7 @@ def _ascii_case(s: str, upper: bool) -> str:
     return "".join(chr(ord(c) + 32) if "A" <= c <= "Z" else c for c in s)
 
 
-def apply_filter(filt: dict[str, str], value: Any) -> Any:
+def apply_filter(filt: dict[str, str], value: Any, max_bytes: int | None = None) -> Any:
     """Apply one filter. ``value`` may be ABSENT. Raises TemplateError with an empty path."""
     name = filt["name"]
     arg = filt.get("arg")
@@ -110,9 +110,16 @@ def apply_filter(filt: dict[str, str], value: Any) -> Any:
     # join
     if not isinstance(value, list):
         raise _input()
-    parts = []
+    parts: list[str] = []
+    separator = ", " if arg is None else arg
+    separator_bytes = len(separator.encode("utf-8"))
+    size = 0
     for item in value:
         if item is None or isinstance(item, (dict, list)):
             raise _input()
-        parts.append(scalar_text(item))
-    return (", " if arg is None else arg).join(parts)
+        piece = scalar_text(item)
+        size += (separator_bytes if parts else 0) + len(piece.encode("utf-8"))
+        if max_bytes is not None and size > max_bytes:
+            raise TemplateError("RENDER_TOO_LARGE", "")
+        parts.append(piece)
+    return separator.join(parts)

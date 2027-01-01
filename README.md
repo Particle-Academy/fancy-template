@@ -37,6 +37,12 @@ value, and every input is bounded. Values are encoded for where they land:
 holy-sheet strings are written `{ "value": s }` so data can never become a
 formula; dark-slide values are escaped for the element's markdown or html.
 
+The configurable `limits.outputBytes` budget (8 MiB by default) counts UTF-8
+string bytes across the output. It is enforced while each field, escaped value
+and joined value is built; an oversized result raises `RENDER_TOO_LARGE` without
+returning a partial document. Set it in the existing options object in any of
+the three languages.
+
 The three legs run the same 249 existing `template/*` conformance rows and the
 249 new `template/screens` rows, and produce byte-identical output on every row and on
 the realistic templates in `examples/` (`php php/tests/parity.php`).
